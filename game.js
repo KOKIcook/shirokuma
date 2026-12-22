@@ -2540,8 +2540,8 @@ TILE_DEFS.push(
   { name: '森を広げる（木 +18本・木こり +2人）', icon: '🌲', cur: 'money', cost: 800, x: 20, z: 3, needs: 14, always: true, apply: (i) => { growForest(i); addWorker('lumberjack', i); addWorker('lumberjack', i); } },
   { name: '木の育つ速さ 2倍', icon: '🌱', cur: 'money', cost: 1000, x: 20, z: 3, needs: 30, always: true, apply: () => { treeGrow = 2; } },
 );
-// 値段を全体的に安く（お金と木は半分、肉は7割）
-const PRICE_RATE = { money: 0.5, wood: 0.5, meat: 0.7 };
+// 値段を全体的に安く（お金と木は3割、肉は5割）
+const PRICE_RATE = { money: 0.3, wood: 0.3, meat: 0.5 };
 for (const d of TILE_DEFS) d.cost = Math.max(5, Math.round(d.cost * PRICE_RATE[d.cur] * (1 - 0.06 * perk('cheap')) / 5) * 5);
 const OLD_TILE_COUNT = 15; // 保存データ v1 のときの数（無限マスの番号を付け替えるため）
 function needsMet(d) { return d.needs === undefined || (Array.isArray(d.needs) ? d.needs.every(n => done.has(n)) : done.has(d.needs)); }
@@ -2557,7 +2557,7 @@ function tileDef(i) {
   if (i < TILE_DEFS.length) return TILE_DEFS[i];
   const k = i - TILE_DEFS.length, e = ENDLESS[k % ENDLESS.length], [x, z] = ENDLESS_SPOTS[k % ENDLESS_SPOTS.length];
   return {
-    name: e.name, icon: e.icon, cur: 'money', cost: Math.round(150 * Math.pow(1.25, k) / 10) * 10, x, z, needs: TILE_DEFS.length - 1,
+    name: e.name, icon: e.icon, cur: 'money', cost: Math.round(80 * Math.pow(1.13, k) * (1 - 0.06 * perk('cheap')) / 10) * 10, x, z, needs: TILE_DEFS.length - 1,
     apply: (inst) => { if (e.kind === 'cap') player.cap += 60; else if (e.kind === 'miner' && !mine) addWorker('hunter', inst); else addWorker(e.kind, inst); },
   };
 }
