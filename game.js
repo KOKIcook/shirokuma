@@ -1749,8 +1749,8 @@ function updateMiner(w, dt) {
 }
 
 
-// ================= 自動化：回収所・ベルトコンベア・金庫 =================
-let hopper = null, vault = null;
+// ================= 自動化：回収所・ベルトコンベア =================
+let hopper = null;
 const belts = [];
 let beltSpeed = 2.2;
 // 回収所：外に落ちた肉を自動で吸い寄せてためる
@@ -1901,35 +1901,6 @@ function updateBelts(dt) {
   if (meatBelt && meatBeltMode !== meatBeltTarget()) { meatBeltMode = meatBeltTarget(); meatBelt.setPath(meatBeltMode === 'grill' ? MEAT_PATH_GRILL : MEAT_PATH_SHOP); }
   for (const b of belts) b.update(dt);
 }
-// 金庫：売り場にたまったお金を自動で集める
-class Vault {
-  constructor(x, z) {
-    this.x = x; this.z = z; this.t = 0;
-    const g = new THREE.Group();
-    g.add(mesh(new THREE.BoxGeometry(1.4, 1.3, 1.2), 0x4f6d5a, 0, 0.65, 0));
-    g.add(mesh(new THREE.CylinderGeometry(0.28, 0.28, 0.06, 16).rotateX(Math.PI / 2), 0xd4b44a, 0, 0.75, 0.62));
-    g.add(mesh(new THREE.BoxGeometry(0.06, 0.36, 0.04), 0xd4b44a, 0, 0.75, 0.66));
-    const sign = makeSprite(bubbleTex('🏦'), 0.9, 0.45); sign.position.y = 2.0; g.add(sign);
-    g.add(blob(1.1));
-    g.position.set(x, 0, z); scene.add(g);
-    this.g = g;
-  }
-  update(dt) {
-    this.t -= dt;
-    if (this.t > 0) return;
-    this.t = 0.05;
-    const srcs = Object.values(shops).slice(); if (mine) srcs.push(mine);
-    const to = new THREE.Vector3(this.x, 1.4, this.z);
-    for (const sh of srcs) if (sh.cash > 0) {
-      const chunk = Math.max(1, Math.ceil(sh.cash / 20));
-      sh.cash -= chunk; sh.syncCash();
-      const from = sh.cashSpot(sh.cashMeshes.length);
-      fly('cash', from, (o) => o.copy(to), 0.6, () => { S.money += chunk; hud(); sfx('coin'); }, 2.2);
-    }
-  }
-}
-function addVault(instant) { vault = new Vault(8.2, -3.6); if (!instant) pop(vault.g); }
-
 // ================= 追加：回転する斧 =================
 const spinAxes = [];
 let spinN = 0, spinR = 2.2;
@@ -2161,7 +2132,7 @@ function updateDayUI() {
 const QUESTS = [
   ['kill', 10, 30], ['build', 5, 50], ['night', 1, 100], ['wolf', 6, 80], ['build', 10, 150], ['kill', 80, 150], ['night', 3, 250],
   ['sold', 500, 200], ['wood', 60, 200], ['boss', 1, 400], ['build', 15, 400], ['night', 5, 500], ['sold', 2000, 600], ['gold', 20, 600],
-  ['build', 22, 800], ['night', 8, 900], ['boss', 1, 900], ['build', 29, 1500], ['night', 10, 2000],
+  ['build', 22, 800], ['night', 8, 900], ['boss', 1, 900], ['build', 28, 1500], ['night', 10, 2000],
 ];
 const LOOP_QUESTS = [['kill', 300, 1000], ['sold', 5000, 1200], ['nights', 2, 1500], ['wood', 150, 1000], ['gold', 50, 1200], ['boss', 1, 1500]];
 const Q_TEXT = {
@@ -2204,7 +2175,7 @@ function updateQuest() {
 }
 
 // ---- 引っ越し：村を手放し、⭐で力を受け継ぐ ----
-const MOVE_NIGHT = 10, MOVE_BUILD = 29;
+const MOVE_NIGHT = 10, MOVE_BUILD = 28;
 const PERKS = {
   start: ['💵', '開始資金', '引っ越した村で +💵150', 5],
   cheap: ['🏷️', '値切り上手', '設備の値段 -6%', 5],
@@ -2477,7 +2448,6 @@ TILE_DEFS.push(
   { name: '運び屋を2人増やす', icon: '🧑‍🔧', cur: 'money', cost: 300, x: -4.6, z: -0.2, needs: 24, always: true, apply: (i) => { addWorker('carrier', i); addWorker('carrier', i); } },
   { name: '磁石（拾う範囲 2倍）', icon: '🧲', cur: 'money', cost: 350, x: -1.0, z: -4.6, needs: 10, always: true, apply: () => { player.magnet = 6; } },
   { name: 'コンベアの速さ 2倍', icon: '⚡', cur: 'money', cost: 800, x: -2.0, z: 2.6, needs: 22, always: true, apply: () => { beltSpeed = 4.4; } },
-  { name: '金庫（売上を自動で集める）', icon: '🏦', cur: 'money', cost: 1200, x: 8.2, z: -3.6, needs: 22, always: true, apply: (i) => addVault(i) },
 );
 // 値段を全体的に安く（お金と木は半分、肉は7割）
 const PRICE_RATE = { money: 0.5, wood: 0.5, meat: 0.7 };
@@ -2823,13 +2793,13 @@ function load() {
   if (!data) return false;
   const savedTc = data.tc || ((data.v || 1) < 2 ? OLD_TILE_COUNT : 21);
   let refund = 0;
-  if (savedTc === 38) {
-    // 外した設備（旧 29〜37）は代金を返し、無限マスの番号を詰める
-    const COST = [750, 450, 1250, 1000, 600, 250, 1500, 2000, 1000];
+  if (savedTc === 38 || savedTc === 29) {
+    // 外した設備（28 = 金庫、29〜37 = 派手な設備）は代金を返し、無限マスの番号を詰める
+    const COST = [600, 750, 450, 1250, 1000, 600, 250, 1500, 2000, 1000], F = 28, cut = savedTc - F;
     const np = {};
-    for (const i of data.done) if (i >= 29 && i < 38) refund += COST[i - 29];
-    for (const [k, v] of Object.entries(data.paid || {})) { const i = +k; if (i >= 29 && i < 38) refund += v; else np[i >= 38 ? i - 9 : i] = v; }
-    data.done = data.done.filter(i => i < 29 || i >= 38).map(i => i >= 38 ? i - 9 : i);
+    for (const i of data.done) if (i >= F && i < savedTc) refund += COST[i - F];
+    for (const [k, v] of Object.entries(data.paid || {})) { const i = +k; if (i >= F && i < savedTc) refund += v; else np[i >= savedTc ? i - cut : i] = v; }
+    data.done = data.done.filter(i => i < F || i >= savedTc).map(i => i >= savedTc ? i - cut : i);
     data.paid = np;
   } else if (savedTc < TILE_DEFS.length) {
     // マスが増えた分、無限マスの番号をずらす
@@ -3029,7 +2999,6 @@ function frame(now) {
   if (mine) mine.update(dt);
   if (hopper) hopper.update(dt);
   updateBelts(dt);
-  if (vault) vault.update(dt);
   updateSpin(dt);
   updateShocks(dt);
   updateSnowballs(dt);
@@ -3071,4 +3040,4 @@ function frame(now) {
 requestAnimationFrame(frame);
 
 // テスト用（自動確認スクリプトから使う）
-window.__game = { scene, THREE, renderer, camera, ENDLESS_SPOTS, tileDef, cyc, skills, stats, quest, META, startNight, endNight, openCards, openPerks, moveVillage, canMove, saleMul, save, get village() { return village; }, get paused() { return paused; }, get hopper() { return hopper; }, get vault() { return vault; }, belts, fenceHp, fenceBroken, get grill() { return grill; }, get mine() { return mine; }, spawnBear, hitBear, herds, startRaid, stoveState, S, player, bears, done, tiles, shops, workers, completeTile, tileVisible, groundItems };
+window.__game = { scene, THREE, renderer, camera, ENDLESS_SPOTS, tileDef, cyc, skills, stats, quest, META, startNight, endNight, openCards, openPerks, moveVillage, canMove, saleMul, save, get village() { return village; }, get paused() { return paused; }, get hopper() { return hopper; }, belts, fenceHp, fenceBroken, get grill() { return grill; }, get mine() { return mine; }, spawnBear, hitBear, herds, startRaid, stoveState, S, player, bears, done, tiles, shops, workers, completeTile, tileVisible, groundItems };
