@@ -86,6 +86,7 @@
 <div id="gear">⚙︎</div>
 <div id="menu"><div class="box">
   <div id="b-stage-now" style="text-align:center;font-weight:800;color:#555">今：雪原</div>
+  <div id="b-offline" style="text-align:center;font-weight:700;font-size:13px;color:#5a6270"></div>
   <button id="b-stage">🌴 ジャングルステージへ</button>
   <button id="b-perks">⭐ 受け継ぐ力</button>
   <button id="b-move">🚚 次の村へ引っ越す</button>
@@ -103,5 +104,16 @@
 <div id="cards" class="sheet"><div class="box"></div></div>
 <div id="perks" class="sheet"><div class="box"></div></div>
 <script type="module" src="game.js"></script>
+<script>
+  // オフライン対応（https の公開版だけで動く）
+  if ('serviceWorker' in navigator) {
+    const off = document.getElementById('b-offline');
+    off.textContent = '📴 オフライン：準備中…';
+    navigator.serviceWorker.register('sw.js').then(() => navigator.serviceWorker.ready).then(() => {
+      off.textContent = '📴 オフラインで遊べます';
+      if (navigator.storage && navigator.storage.persist) navigator.storage.persist();
+    }).catch(() => { off.textContent = '📴 オフライン：準備できませんでした'; });
+  }
+</script>
 </body>
 </html>

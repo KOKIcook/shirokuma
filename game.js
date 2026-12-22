@@ -1024,7 +1024,7 @@ function rebuildFence() {
     let run = null;
     for (let i = 0; i <= n; i++) {
       const x = x1 + (x2 - x1) * i / n, z = z1 + (z2 - z1) * i / n;
-      const gap = s === 'S' && fenceGaps.some(g => Math.abs(g - x) < 1.4);
+      const gap = s === 'S' && fenceGaps.some(g => Math.abs(g - x) < (shopLanes > 1 ? 1.8 : 1.4));
       if (gap) { if (run) { rails.push(run); run = null; } continue; }
       posts.push([x, z]);
       if (!run) run = { a: [x, z], b: [x, z] }; else run.b = [x, z];
@@ -1126,20 +1126,29 @@ function zoneMarker(icon, color = 'rgba(255,255,255,0.9)') {
   return m;
 }
 const shops = {};
+// 売り場の列：全部の売り場に同時に効く（1〜3列）
+let shopLanes = 1;
+const LANE_GAP = 1.15, LANE_MAX = [11, 11, 8, 6];
+function setLanes(n) {
+  shopLanes = Math.max(shopLanes, n);
+  for (const s of Object.values(shops)) { s.syncLanes(); }
+  rebuildFence();
+}
 class Shop {
   constructor(item, x, z, price) {
     this.item = item; this.price = price; this.x = x; this.z = z;
     this.stock = 0; this.cash = 0; this.reserved = 0;
     this.stockMeshes = []; this.cashMeshes = [];
-    this.queue = []; this.leaving = [];
-    this.spawnT = 0; this.saleT = 0; this.dropT = 0; this.cashT = 0; this.fast = false;
+    this.lanes = [{ q: [], saleT: 0 }]; this.leaving = [];
+    this.spawnT = 0; this.dropT = 0; this.cashT = 0; this.fast = false;
     this.drop = new THREE.Vector3(x, 0, z - 1.35);
     this.cashPos = new THREE.Vector3(x + 2.1, 0, z - 1.3);
     const g = new THREE.Group();
-    g.add(mesh(new THREE.BoxGeometry(2.4, 0.85, 1.0), 0xa8744a, 0, 0.42, 0));
-    g.add(mesh(new THREE.BoxGeometry(2.6, 0.1, 1.15), 0xd9a46d, 0, 0.88, 0));
-    for (const px of [-1.15, 1.15]) g.add(mesh(new THREE.CylinderGeometry(0.06, 0.06, 1.6, 6), 0x7a5232, px, 1.6, 0.4));
-    g.add(mesh(new THREE.BoxGeometry(2.5, 0.35, 0.08), ({ meat: 0xd94a4a, wood: 0x3f8f5a, cooked: 0xe67e22 })[item], 0, 2.35, 0.4));
+    const stand = new THREE.Group(); this.stand = stand; g.add(stand);
+    stand.add(mesh(new THREE.BoxGeometry(2.4, 0.85, 1.0), 0xa8744a, 0, 0.42, 0));
+    stand.add(mesh(new THREE.BoxGeometry(2.6, 0.1, 1.15), 0xd9a46d, 0, 0.88, 0));
+    for (const px of [-1.15, 1.15]) stand.add(mesh(new THREE.CylinderGeometry(0.06, 0.06, 1.6, 6), 0x7a5232, px, 1.6, 0.4));
+    stand.add(mesh(new THREE.BoxGeometry(2.5, 0.35, 0.08), ({ meat: 0xd94a4a, wood: 0x3f8f5a, cooked: 0xe67e22 })[item], 0, 2.35, 0.4));
     const sign = makeSprite(bubbleTex(ICON_ITEM[item]), 1.1, 0.55);
     sign.position.set(0, 3.1, 0.1); g.add(sign);
     g.add(blob(1.4));
@@ -1149,13 +1158,19 @@ class Shop {
     this.dropMark = zoneMarker(ICON_ITEM[item]); this.dropMark.position.set(x, 0.05, z - 1.35);
     this.cashMark = zoneMarker('💵'); this.cashMark.position.set(x + 2.1, 0.05, z - 1.3);
     scene.add(this.dropMark, this.cashMark);
+    this.syncLanes();
   }
-  slot(i) { return [this.x, this.z + 1.5 + i * 1.05]; }
+  syncLanes() {
+    while (this.lanes.length < shopLanes) this.lanes.push({ q: [], saleT: 0 });
+    this.stand.scale.x = this.lanes.length > 1 ? 1.34 : 1;
+    this.stockMeshes.forEach((m, i) => this.tableTop(i, m.position));
+  }
+  slot(i, l = 0) { return [this.x + (l - (this.lanes.length - 1) / 2) * LANE_GAP, this.z + 1.5 + i * 1.05]; }
   tableTop(i, out = new THREE.Vector3()) {
     const layer = Math.floor(i / 6), r = i % 6;
     const col = r % 3, row = Math.floor(r / 3);
     const h = ITEM[this.item].h;
-    return out.set(this.x + (col - 1) * 0.65, 0.98 + layer * h, this.z + (row - 0.5) * 0.44);
+    return out.set(this.x + (col - 1) * 0.65 * this.stand.scale.x, 0.98 + layer * h, this.z + (row - 0.5) * 0.44);
   }
   syncStock() {
     const n = Math.min(this.stock, 36);
@@ -1179,37 +1194,56 @@ class Shop {
     }
     while (this.cashMeshes.length > n) scene.remove(this.cashMeshes.pop());
   }
+  // 閉店：台と列をなくし、残りの品とお金は焼き台・焼き肉屋へ移す（焼き肉屋ができたら生肉は売らない）
+  close() {
+    if (this.closed) return;
+    this.closed = true;
+    this.g.visible = this.dropMark.visible = this.cashMark.visible = false;
+    for (const L of this.lanes) for (const c of L.q) { c.leaveT = 0; c.bubble.visible = false; this.leaving.push(c); }
+    this.lanes.forEach(L => { L.q = []; });
+    const k = fenceGaps.indexOf(this.x); if (k >= 0) fenceGaps.splice(k, 1);
+    rebuildFence();
+    for (const w of workers) if (w.kind === 'cashier') placeCashier(w);
+  }
+  moveOut() {
+    if (this.stock > 0 && grill) { grill.raw += this.stock; this.stock = 0; this.syncStock(); grill.sync(); }
+    if (this.cash > 0 && shops.cooked) { shops.cooked.cash += this.cash; this.cash = 0; this.syncCash(); shops.cooked.syncCash(); }
+  }
   // 荷物を受け取る（プレイヤーや作業員から）
   receive(fromPos) {
+    if (this.closed && grill) { grill.receive(fromPos); return; }
     const idx = this.stock + this.reserved;
     this.reserved++;
     const to = this.tableTop(Math.min(idx, 35));
     fly(this.item, fromPos, (o) => o.copy(to), 0.22, () => { this.reserved--; this.stock++; this.syncStock(); }, 1.2);
   }
-  update(dt) {
+  serve(dt) {
     // 客を呼ぶ
     this.spawnT -= dt;
-    if (this.spawnT <= 0 && this.queue.length < 11) {
-      this.spawnT = 0.9;
+    // 一番短い列に並ぶ
+    let li = 0; this.lanes.forEach((L, i) => { if (L.q.length < this.lanes[li].q.length) li = i; });
+    if (this.spawnT <= 0 && this.lanes[li].q.length < LANE_MAX[this.lanes.length]) {
+      this.spawnT = 0.9 / this.lanes.length;
       const p = makePerson(({ meat: 0xc0392b, wood: 0x7d4fa0, cooked: 0x2c7fb8 })[this.item], 0x5a1d1d, 0xffe0e0);
-      const [sx, sz] = this.slot(this.queue.length + 2);
+      const [sx, sz] = this.slot(this.lanes[li].q.length + 2, li);
       p.g.position.set(sx + 2.5, 0, sz + 1.5);
       scene.add(p.g);
       const want = this.item === 'meat' ? 2 + Math.floor(Math.random() * 4) : 2 + Math.floor(Math.random() * 3);
-      const bubble = makeSprite(bubbleTex(`${ICON_ITEM[this.item]}${want}`), 1.2, 0.6);
+      const bubble = makeSprite(bubbleTex(`${ICON_ITEM[this.item]}${want}`), this.lanes.length > 1 ? 1.0 : 1.2, this.lanes.length > 1 ? 0.5 : 0.6);
       bubble.position.y = 2.25; bubble.visible = false; p.g.add(bubble);
-      this.queue.push({ p, want, got: 0, coming: 0, bubble, shownLeft: -1 });
+      this.lanes[li].q.push({ p, want, got: 0, coming: 0, bubble, shownLeft: -1 });
     }
+    this.lanes.forEach((lane, l) => {
     // 並ぶ
-    this.queue.forEach((c, i) => {
-      const [tx, tz] = this.slot(i);
+    lane.q.forEach((c, i) => {
+      const [tx, tz] = this.slot(i, l);
       const left = walkTo(c.p.g, tx, tz, 2.6, dt);
       animPerson(c.p, left > 0.06 ? 2.6 : 0, dt);
       if (left <= 0.06) faceTo(c.p.g, 0, -1, dt, 8);
       c.arrived = left <= 0.06;
     });
     // 先頭の客に売る
-    const c = this.queue[0];
+    const c = lane.q[0];
     if (c && c.arrived) {
       const remain = c.want - c.got;
       if (c.shownLeft !== remain) {
@@ -1217,16 +1251,16 @@ class Shop {
         c.bubble.material.map = bubbleTex(`${ICON_ITEM[this.item]}${remain}`);
         c.bubble.visible = true;
       }
-      this.saleT -= dt;
-      if (this.saleT <= 0 && this.stock > 0 && c.got + c.coming < c.want) {
-        this.saleT = this.fast ? 0.1 : 0.22;
+      lane.saleT -= dt;
+      if (lane.saleT <= 0 && this.stock > 0 && c.got + c.coming < c.want) {
+        lane.saleT = this.fast ? 0.1 : 0.22;
         this.stock--; this.syncStock();
         c.coming++;
         const from = this.tableTop(this.stock);
         fly(this.item, from, (o) => o.set(c.p.g.position.x, 1.0, c.p.g.position.z), 0.2, () => { c.coming--; c.got++; sfx('pop'); }, 0.8);
       }
       if (c.got >= c.want) {
-        this.queue.shift();
+        lane.q.shift();
         const pay = Math.round(c.want * this.price * saleMul(this.item)); stats.sold += pay;
         c.bubble.material = c.bubble.material.clone();
         c.bubble.material.map = bubbleTex('✅', '#ffffff');
@@ -1242,6 +1276,10 @@ class Shop {
         this.leaving.push(c);
       }
     }
+    });
+  }
+  update(dt) {
+    if (this.closed) this.moveOut(); else this.serve(dt);
     // 帰る客
     for (let i = this.leaving.length - 1; i >= 0; i--) {
       const L = this.leaving[i]; L.leaveT += dt;
@@ -1250,6 +1288,7 @@ class Shop {
       if (L.leaveT > 0.8) L.bubble.visible = false;
       if (left < 0.1 || L.leaveT > 6) { scene.remove(L.p.g); this.leaving.splice(i, 1); }
     }
+    if (this.closed) return;
     // プレイヤーが近くにいれば荷物を置く・お金を拾う
     const pp = player.g.position;
     if (Math.hypot(pp.x - this.drop.x, pp.z - this.drop.z) < 1.25 && S[this.item] > 0 && !(this.item === 'meat' && grill && shops.cooked)) {
@@ -1278,15 +1317,19 @@ class Shop {
 // ---------------- 作業員 ----------------
 const workers = [];
 const WORKER_COLOR = { carrier: 0x2f6fb5, hunter: 0x51606f, lumberjack: 0x3f8f5a, cashier: 0xf2b134, server: 0xe67e22, miner: 0x8c6d3f };
+function placeCashier(w) {
+  const s = shops.meat && !shops.meat.closed ? shops.meat : shops.cooked;
+  if (!s) return;
+  w.g.position.set(s.x - 1.5, 0, s.z - 0.8);
+  s.fast = true;
+}
 function addWorker(kind, instant) {
   const p = makePerson(WORKER_COLOR[kind], 0x1f3550, 0xffffff);
   const w = { kind, p, g: p.g, carry: { meat: 0, wood: 0, cooked: 0, gold: 0 }, target: null, cd: 0, t: 0 };
   w.stack = new Stack(p.g, 0.75, -0.45);
   if (kind === 'hunter' || kind === 'lumberjack' || kind === 'miner') { const axe = makeAxe(); p.aR.add(axe); addTrail(p); }
   if (kind === 'cashier') {
-    const s = shops.meat;
-    p.g.position.set(s.x - 1.5, 0, s.z - 0.8);
-    s.fast = true;
+    placeCashier(w);
   } else if (kind === 'miner') p.g.position.set(6, 0, -11);
   else p.g.position.set(1.5, 0, 2.5);
   scene.add(p.g);
@@ -2132,7 +2175,7 @@ function updateDayUI() {
 const QUESTS = [
   ['kill', 10, 30], ['build', 5, 50], ['night', 1, 100], ['wolf', 6, 80], ['build', 10, 150], ['kill', 80, 150], ['night', 3, 250],
   ['sold', 500, 200], ['wood', 60, 200], ['boss', 1, 400], ['build', 15, 400], ['night', 5, 500], ['sold', 2000, 600], ['gold', 20, 600],
-  ['build', 22, 800], ['night', 8, 900], ['boss', 1, 900], ['build', 28, 1500], ['night', 10, 2000],
+  ['build', 22, 800], ['night', 8, 900], ['boss', 1, 900], ['build', 30, 1500], ['night', 10, 2000],
 ];
 const LOOP_QUESTS = [['kill', 300, 1000], ['sold', 5000, 1200], ['nights', 2, 1500], ['wood', 150, 1000], ['gold', 50, 1200], ['boss', 1, 1500]];
 const Q_TEXT = {
@@ -2175,7 +2218,7 @@ function updateQuest() {
 }
 
 // ---- 引っ越し：村を手放し、⭐で力を受け継ぐ ----
-const MOVE_NIGHT = 10, MOVE_BUILD = 28;
+const MOVE_NIGHT = 10, MOVE_BUILD = 30;
 const PERKS = {
   start: ['💵', '開始資金', '引っ越した村で +💵150', 5],
   cheap: ['🏷️', '値切り上手', '設備の値段 -6%', 5],
@@ -2435,7 +2478,7 @@ const TILE_DEFS = [
   { name: 'ストーブ強化', icon: '🔥', cur: 'wood', cost: 100, x: 2.2, z: -2.6, needs: 12, apply: (i) => stoveUpgrade(i) },
   { name: '回転する斧', icon: '🌀', cur: 'money', cost: 400, x: 16.5, z: 2.0, needs: 10, always: true, apply: () => setSpin(3, 2.2) },
   { name: '焼き台', icon: '🔥', cur: 'money', cost: 250, x: 4.6, z: 2.4, needs: 10, always: true, apply: (i) => addGrill(i) },
-  { name: '焼き肉屋＋店員', icon: '🍖', cur: 'money', cost: 350, x: 8.5, z: 3.4, needs: 16, always: true, apply: (i) => { addShop('cooked', 8.5, 6, 8, i); addWorker('server', i); } },
+  { name: '焼き肉屋＋店員（生肉の売り場は閉店）', icon: '🍖', cur: 'money', cost: 350, x: 8.5, z: 3.4, needs: 16, always: true, apply: (i) => { addShop('cooked', 8.5, 6, 8, i); addWorker('server', i); shops.meat.close(); } },
   { name: '鉱山を開く', icon: '⛏️', cur: 'money', cost: 800, x: 6, z: -8.5, needs: 14, apply: (i) => openMine(i) },
   { name: '鉱夫', icon: '⛏️', cur: 'money', cost: 500, x: -3, z: -12, needs: 18, always: true, apply: (i) => addWorker('miner', i) },
   { name: '回転する斧 ×5', icon: '🌀', cur: 'money', cost: 1500, x: 16.5, z: 2.0, needs: 15, apply: () => setSpin(5, 2.7) },
@@ -2448,6 +2491,8 @@ TILE_DEFS.push(
   { name: '運び屋を2人増やす', icon: '🧑‍🔧', cur: 'money', cost: 300, x: -4.6, z: -0.2, needs: 24, always: true, apply: (i) => { addWorker('carrier', i); addWorker('carrier', i); } },
   { name: '磁石（拾う範囲 2倍）', icon: '🧲', cur: 'money', cost: 350, x: -1.0, z: -4.6, needs: 10, always: true, apply: () => { player.magnet = 6; } },
   { name: 'コンベアの速さ 2倍', icon: '⚡', cur: 'money', cost: 800, x: -2.0, z: 2.6, needs: 22, always: true, apply: () => { beltSpeed = 4.4; } },
+  { name: '売り場を全部2列に', icon: '🧍🧍', cur: 'money', cost: 400, x: 8.2, z: -3.6, needs: 10, always: true, apply: () => setLanes(2) },
+  { name: '売り場を全部3列に', icon: '👨‍👩‍👦', cur: 'money', cost: 1200, x: 8.2, z: -3.6, needs: 28, always: true, apply: () => setLanes(3) },
 );
 // 値段を全体的に安く（お金と木は半分、肉は7割）
 const PRICE_RATE = { money: 0.5, wood: 0.5, meat: 0.7 };
@@ -2791,7 +2836,7 @@ function load() {
   let data = null;
   try { data = JSON.parse(localStorage.getItem(SAVE_KEY) || 'null'); } catch (e) { data = null; }
   if (!data) return false;
-  const savedTc = data.tc || ((data.v || 1) < 2 ? OLD_TILE_COUNT : 21);
+  let savedTc = data.tc || ((data.v || 1) < 2 ? OLD_TILE_COUNT : 21);
   let refund = 0;
   if (savedTc === 38 || savedTc === 29) {
     // 外した設備（28 = 金庫、29〜37 = 派手な設備）は代金を返し、無限マスの番号を詰める
@@ -2800,8 +2845,9 @@ function load() {
     for (const i of data.done) if (i >= F && i < savedTc) refund += COST[i - F];
     for (const [k, v] of Object.entries(data.paid || {})) { const i = +k; if (i >= F && i < savedTc) refund += v; else np[i >= savedTc ? i - cut : i] = v; }
     data.done = data.done.filter(i => i < F || i >= savedTc).map(i => i >= savedTc ? i - cut : i);
-    data.paid = np;
-  } else if (savedTc < TILE_DEFS.length) {
+    data.paid = np; savedTc = F;
+  }
+  if (savedTc < TILE_DEFS.length) {
     // マスが増えた分、無限マスの番号をずらす
     const shift = TILE_DEFS.length - savedTc;
     data.done = data.done.map(i => i >= savedTc ? i + shift : i);
