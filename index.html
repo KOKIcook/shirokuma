@@ -31,7 +31,7 @@
   #gear { position:fixed; left:calc(10px + env(safe-area-inset-left)); top:calc(62px + env(safe-area-inset-top));
     width:34px; height:34px; border-radius:17px; background:rgba(40,40,48,.55); color:#fff; font-size:20px;
     display:flex; align-items:center; justify-content:center; }
-  #menu { position:fixed; inset:0; background:rgba(0,0,0,.45); display:none; align-items:center; justify-content:center; }
+  #menu { z-index:20; position:fixed; inset:0; background:rgba(0,0,0,.45); display:none; align-items:center; justify-content:center; }
   #menu .box { background:#fff; border-radius:16px; padding:18px; width:240px; display:flex; flex-direction:column; gap:10px; }
   #menu button { font-size:17px; padding:10px; border-radius:10px; border:none; background:#e8edf3; font-weight:700; }
   #menu button.red { background:#ffe1e1; color:#b00; }
@@ -50,21 +50,27 @@
     font-weight:800; font-size:18px; padding:8px 16px; border-radius:20px; opacity:0; transition:opacity .25s;
     pointer-events:none; white-space:normal; width:max-content; box-sizing:border-box; }
   #fps { position:fixed; left:8px; bottom:8px; color:#333; font:12px monospace; pointer-events:none; }
-  #banner { position:fixed; left:0; right:0; top:40%; text-align:center; font-size:38px; font-weight:900; opacity:0;
-    pointer-events:none; text-shadow:0 3px 0 rgba(0,0,0,.55), 0 0 14px rgba(255,255,255,.6); -webkit-text-stroke:1.5px #3a1a00; }
-  #banner.show { animation:ban 1.9s ease-out forwards; }
-  @keyframes ban { 0% { opacity:0; transform:scale(2.6) rotate(-10deg); } 12% { opacity:1; transform:scale(1) rotate(-3deg); }
-    80% { opacity:1; transform:scale(1.06) rotate(-3deg); } 100% { opacity:0; transform:scale(.9) translateY(-30px); } }
-  #combo { position:fixed; left:calc(12px + env(safe-area-inset-left)); top:calc(env(safe-area-inset-top) + 120px); color:#fff; font-weight:900; font-size:24px;
-    text-shadow:0 2px 0 #7a1a00, 0 0 8px rgba(0,0,0,.4); opacity:0; transition:opacity .3s; pointer-events:none; }
-  #combo.on { opacity:1; }
-  #combo b { display:inline-block; color:#ffdf3a; font-size:46px; -webkit-text-stroke:1.5px #a33000; margin-right:2px; }
-  #fever { position:fixed; inset:0; pointer-events:none; display:none; }
-  #fever.on { display:block; animation:fev .35s infinite alternate; }
-  @keyframes fev { from { box-shadow:inset 0 0 50px 18px rgba(255,80,60,.6); } to { box-shadow:inset 0 0 80px 28px rgba(255,220,60,.65); } }
-  #slot { position:fixed; left:50%; bottom:calc(200px + env(safe-area-inset-bottom)); transform:translateX(-50%); background:linear-gradient(#ffe46a,#ff9d2a);
-    border:4px solid #8a3d00; border-radius:16px; padding:6px 10px; display:none; gap:6px; font-size:38px; box-shadow:0 4px 0 #6a2d00; pointer-events:none; }
-  #slot span { background:#fff; border-radius:8px; width:54px; text-align:center; display:inline-block; }
+  #banner { position:fixed; left:0; right:0; top:34%; text-align:center; font-size:30px; font-weight:900; opacity:0; color:#fff;
+    pointer-events:none; text-shadow:0 2px 8px rgba(0,0,0,.7); }
+  #banner.show { animation:ban 2s ease-out forwards; }
+  @keyframes ban { 0% { opacity:0; transform:translateY(12px); } 15%, 75% { opacity:1; transform:none; } 100% { opacity:0; } }
+  #day { position:fixed; left:calc(52px + env(safe-area-inset-left)); top:calc(62px + env(safe-area-inset-top)); height:34px; width:124px; box-sizing:border-box;
+    border-radius:17px; background:rgba(40,40,48,.72); color:#fff; font-weight:800; font-size:14px; padding:6px 12px 0; pointer-events:none; white-space:nowrap; }
+  #quest { position:fixed; left:calc(10px + env(safe-area-inset-left)); top:calc(104px + env(safe-area-inset-top)); width:50vw; max-width:200px; box-sizing:border-box;
+    border-radius:12px; background:rgba(40,40,48,.72); color:#fff; font-weight:800; font-size:14px; padding:7px 10px 9px; pointer-events:none; }
+  #quest small { color:#ffd54a; font-size:12px; float:right; }
+  .pbar { height:4px; border-radius:2px; background:rgba(255,255,255,.25); margin-top:4px; overflow:hidden; }
+  .pbar i { display:block; height:100%; width:0; background:#ffd54a; }
+  .sheet { z-index:20; position:fixed; inset:0; background:rgba(10,16,34,.6); display:none; align-items:center; justify-content:center; }
+  .sheet .box { width:min(320px, 88vw); background:#fff; border-radius:18px; padding:16px; box-sizing:border-box; display:flex; flex-direction:column; gap:9px; color:#2b2f38; }
+  .sheet h2 { margin:0; font-size:20px; text-align:center; }
+  .sheet p { margin:0; font-size:14px; text-align:center; color:#5a6270; font-weight:600; }
+  .sheet button { border:none; border-radius:12px; background:#e8edf3; color:#2b2f38; font:inherit; font-weight:800; font-size:16px; padding:10px 12px; text-align:left; display:flex; gap:10px; align-items:center; }
+  .sheet button:disabled { opacity:.45; }
+  .sheet button .e { font-size:28px; width:36px; text-align:center; }
+  .sheet button small { display:block; font-size:13px; font-weight:600; color:#5a6270; }
+  .sheet button.go { background:#ff9f3a; justify-content:center; }
+  #menu button:disabled { opacity:.55; font-size:14px; }
 </style>
 </head>
 <body>
@@ -81,6 +87,8 @@
 <div id="menu"><div class="box">
   <div id="b-stage-now" style="text-align:center;font-weight:800;color:#555">今：雪原</div>
   <button id="b-stage">🌴 ジャングルステージへ</button>
+  <button id="b-perks">⭐ 受け継ぐ力</button>
+  <button id="b-move">🚚 次の村へ引っ越す</button>
   <button id="b-sound">音：オン</button>
   <button id="b-reset" class="red">最初からやり直す</button>
   <button id="b-close">閉じる</button>
@@ -89,10 +97,11 @@
 <div id="hint">ドラッグで移動</div>
 <div id="arrow"></div>
 <div id="toast"></div>
-<div id="fever"></div>
-<div id="combo"></div>
+<div id="day"><span></span><div class="pbar"><i></i></div></div>
+<div id="quest"><small></small><span></span><div class="pbar"><i></i></div></div>
 <div id="banner"></div>
-<div id="slot"><span>🥩</span><span>💵</span><span>🐻</span></div>
+<div id="cards" class="sheet"><div class="box"></div></div>
+<div id="perks" class="sheet"><div class="box"></div></div>
 <script type="module" src="game.js"></script>
 </body>
 </html>

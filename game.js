@@ -17,6 +17,11 @@ const TH = JUNGLE ? {
 };
 // 文言の置き換え（ジャングルでは敵の名前が変わる）
 const WORDS = JUNGLE ? [['雪男イエティ', '大ゴリラ'], ['イエティ', 'ゴリラ'], ['白熊', 'イノシシ'], ['雪だるま', 'サル'], ['雪玉', 'ヤシの実'], ['ストーブ', 'たき火'], ['❄️', '🦍']] : [];
+if (JUNGLE) WORDS.push(['オオカミ', '黒ヒョウ'], ['セイウチ', 'カバ']);
+const META_KEY = 'shirokuma-meta';
+const META = (() => { try { return Object.assign({ stars: 0, perks: {} }, JSON.parse(localStorage.getItem(META_KEY) || '{}')); } catch (e) { return { stars: 0, perks: {} }; } })();
+function perk(k) { return META.perks[k] || 0; }
+function saveMeta() { try { localStorage.setItem(META_KEY, JSON.stringify(META)); } catch (e) { /* 続行 */ } }
 function T(str) { for (const [a, b] of WORDS) str = str.split(a).join(b); return str; }
 if (JUNGLE) {
   document.title = 'ジャングルたき火村';
@@ -38,7 +43,8 @@ const CAM_DIR = new THREE.Vector3(Math.sin(YAW) * Math.cos(ELEV), Math.sin(ELEV)
 let camDist = 50;
 const camTarget = new THREE.Vector3();
 
-scene.add(new THREE.HemisphereLight(0xffffff, 0x7f93ab, 1.35));
+const hemi = new THREE.HemisphereLight(0xffffff, 0x7f93ab, 1.35);
+scene.add(hemi);
 const sun = new THREE.DirectionalLight(0xffffff, 2.1);
 sun.position.set(-8, 14, 7);
 scene.add(sun);
@@ -631,6 +637,7 @@ function spawnBear(herd, hx, hz, boss = false, kind = 'bear') {
     crown.position.set(0, 1.4, 0.85);
     b.g.add(crown);
   }
+  b.hp = b.maxHp = Math.round(b.hp * (1 + 0.25 * (village - 1)));
   scene.add(b.g);
   bears.push(b);
   return b;
@@ -654,8 +661,7 @@ function updateHerds(dt) {
 // ---- 襲撃：群れが本丸へ攻めてくる ----
 let raidT = 25;
 const stoveState = { hp: 100, max: 100, flash: 0 };
-function startRaid() {
-  const n = Math.min(30, 6 + done.size);
+function startRaid(n = 6, opt = {}) {
   // 画面で見えるよう、南・東・西から来る（北から来るとストーブの陰になる）
   const a = (-0.15 + Math.random() * 1.3) * Math.PI;
   const half = Math.max(zone.maxX - zone.minX, zone.maxZ - zone.minZ) / 2;
@@ -665,17 +671,15 @@ function startRaid() {
   herds.push(herd);
   for (let i = 0; i < n; i++) { const b = spawnBear(herd, hx, hz, false, done.size >= 6 && i % 4 === 3 ? 'wolf' : 'bear'); b.raid = true; b.state = 'raid'; }
   if (done.size >= 10) for (let i = 0; i < 2; i++) { const b = spawnBear(herd, hx, hz, false, 'snowman'); b.raid = true; b.state = 'raid'; }
-  raidCount++;
-  const boss = done.size >= 8 && raidCount % 3 === 2;
-  const yeti = boss && done.size >= 15 && Math.random() < 0.5;
-  if (boss) { const b = yeti ? spawnBear(herd, hx, hz, false, 'yeti') : spawnBear(herd, hx, hz, true); b.raid = true; b.state = 'raid'; }
-  if (yeti) banner('❄️ 雪男イエティが攻めてくる！', '#bfe8ff');
-  toast(yeti ? `❄️ イエティと${n}頭が本丸に攻めてくる！` : boss ? `👑 ボス白熊と${n}頭が本丸に攻めてくる！` : `⚠️ 白熊${n}頭が本丸に攻めてくる！`);
+  if (opt.boss) { const b = opt.boss === 'yeti' ? spawnBear(herd, hx, hz, false, 'yeti') : spawnBear(herd, hx, hz, true); b.raid = true; b.state = 'raid'; }
+  // 夜が進むほど固くなる
+  const nn = Math.min(cyc.night, 30), k = 1 + 0.1 * nn + 0.04 * nn * nn;
+  for (const b of bears) if (b.herd === herd) b.hp = b.maxHp = Math.round(b.hp * k);
+  toast(opt.boss === 'yeti' ? '❄️ イエティが攻めてくる！' : opt.boss ? '👑 ボス白熊が攻めてくる！' : opt.scout ? `⚠️ 白熊${n}頭が様子を見に来た` : `⚠️ 白熊${n}頭が本丸に攻めてくる！`);
   sfx('hurt');
   raidAlert = { x: hx, z: hz, t: 6 };
 }
 let raidAlert = null;
-let raidCount = 0;
 function damageStove(n, b) {
   stoveState.hp -= n; stoveState.flash = 0.12;
   sfx('hit'); shake = Math.max(shake, 0.06);
@@ -695,11 +699,11 @@ function damageStove(n, b) {
     }
     toast(lost > 0 ? `💥 ストーブが荒らされた！ 売り場のお金が${lost}取られた` : '💥 ストーブが荒らされた！');
     shake = 0.3;
+    if (cyc.phase === 'night') endNight(false);
   }
 }
 function updateRaids(dt) {
-  raidT -= dt;
-  if (raidT <= 0) { raidT = 28 + Math.random() * 14; startRaid(); }
+  updateCycle(dt);
   if (stoveState.flash > 0) stoveState.flash -= dt;
   const raiding = bears.some(b => b.alive && b.raid);
   updateFences(dt, raiding);
@@ -711,7 +715,7 @@ function updateRaids(dt) {
 }
 function zoneCenterX() { return (zone.minX + zone.maxX) / 2; }
 function zoneCenterZ() { return (zone.minZ + zone.maxZ) / 2; }
-function hitBear(b, dmg, fromX, fromZ, opts) {
+function hitBear(b, dmg, fromX, fromZ) {
   if (!b.alive) return;
   b.hp -= dmg; b.flash = 0.16; b.squash = 0.14;
   burst(b.g.position.x, (b.boss ? 2.2 : 1.0), b.g.position.z, b.boss ? 10 : 5);
@@ -719,7 +723,7 @@ function hitBear(b, dmg, fromX, fromZ, opts) {
   sfx('hit');
   if (b.hp <= 0) {
     b.alive = false; b.dieT = b.boss ? 1.8 : 1.2; b.bar.visible = false; b.m.color.setHex(0xaab2bc);
-    const n = b.golden ? 0 : b.drop != null ? b.drop : b.boss ? 24 : 3 + (Math.random() < 0.5 ? 1 : 0);
+    const n = (b.drop != null ? b.drop : b.boss ? 24 : 3 + (Math.random() < 0.5 ? 1 : 0)) + (b.dropType === 'cash' ? 0 : sk('meat'));
     if (b.boss) { toast(b.kind === 'yeti' ? '❄️ イエティを倒した！ 肉とお金どっさり！' : '👑 ボス白熊を倒した！ 肉どっさり！'); confetti(b.g.position.x, b.g.position.z); shake = 0.4; sfx('build'); }
     for (let i = 0; i < n; i++) {
       const a = Math.random() * Math.PI * 2, s = (b.boss ? 2.5 : 1.5) + Math.random() * 2;
@@ -727,12 +731,11 @@ function hitBear(b, dmg, fromX, fromZ, opts) {
       if (b.dropType === 'cash') it.val = 15;
     }
     shake = Math.max(shake, 0.12);
-    if (opts && opts.launch) launchBear(b, fromX, fromZ, opts.launch);
     onBearKilled(b);
   } else if (!b.boss) {
     // ノックバック
     const dx = b.g.position.x - fromX, dz = b.g.position.z - fromZ, d = Math.hypot(dx, dz) || 1;
-    const kb = opts && opts.launch ? 1.2 : 0.25;
+    const kb = 0.25;
     tryMoveBear(b, dx / d * kb, dz / d * kb);
   }
 }
@@ -751,13 +754,6 @@ function updateBears(dt) {
     const b = bears[i];
     if (b.flash > 0) { b.flash -= dt; b.m.emissive.setHex(b.flash > 0 ? 0xff4060 : 0x000000); }
     if (!b.alive) {
-      if (b.launch) {
-        const L = b.launch; L.vy -= 22 * dt;
-        b.g.position.x += L.vx * dt; b.g.position.y += L.vy * dt; b.g.position.z += L.vz * dt;
-        b.g.rotation.x += L.sx * dt; b.g.rotation.z += L.sz * dt;
-        if (b.g.position.y <= 0 && L.vy < 0) { b.g.position.y = 0; b.launch = null; b.g.rotation.x = 0; puff(b.g.position.x, b.g.position.z, 1.2, 6); shake = Math.max(shake, 0.1); }
-        continue;
-      }
       b.dieT -= dt;
       b.g.rotation.z = Math.min(Math.PI / 2, b.g.rotation.z + dt * 6);
       if (b.dieT < 0.4) b.g.position.y -= dt * 2.5;
@@ -839,7 +835,7 @@ function updateBears(dt) {
   // 補充
   spawnTimer -= dt;
   const living = bears.filter(b => b.alive).length;
-  if (living <= bearTarget - 5 && spawnTimer <= 0) { spawnHerd(6 + Math.floor(Math.random() * 5), false); spawnTimer = 1; }
+  if (living <= (cyc.phase === 'night' ? 20 : bearTarget) - 5 && spawnTimer <= 0) { spawnHerd(6 + Math.floor(Math.random() * 5), false); spawnTimer = 1; }
   updateHerds(dt);
 }
 let spawnTimer = 0;
@@ -876,7 +872,7 @@ function hitTree(t, dmg, byPlayer) {
   if (!t.alive) return 0;
   t.hp -= dmg; t.shakeT = 0.2; sfx('hit');
   if (t.hp <= 0) {
-    t.alive = false; t.top.visible = false; t.stump.visible = true; t.regrow = 9;
+    t.alive = false; t.top.visible = false; t.stump.visible = true; t.regrow = trait().id === 'forest' ? 4 : 9; stats.wood += 3;
     if (byPlayer) {
       for (let i = 0; i < 3; i++) {
         const a = Math.random() * Math.PI * 2;
@@ -968,7 +964,7 @@ function fenceSideMid(s) {
 }
 function damageFence(side, n) {
   if (fenceBroken.has(side)) return;
-  fenceHp[side] = Math.max(0, fenceHp[side] - n);
+  fenceHp[side] = Math.max(0, fenceHp[side] - n * Math.pow(0.8, sk('fence')));
   sfx('hit');
   if (fenceHp[side] <= 0) {
     fenceBroken.add(side); rebuildFence();
@@ -1087,7 +1083,7 @@ function updateTowers(dt) {
       faceTo(t.guard.g, best.g.position.x - t.x, best.g.position.z - t.z, dt, 10);
       if (t.cd <= 0) {
         t.cd = 0.8;
-        shoot(new THREE.Vector3(t.x, 3.6, t.z), best, 1);
+        shoot(new THREE.Vector3(t.x, 3.6, t.z), best, 1 + sk('tower'));
       }
     }
   }
@@ -1231,7 +1227,7 @@ class Shop {
       }
       if (c.got >= c.want) {
         this.queue.shift();
-        const pay = c.want * this.price;
+        const pay = Math.round(c.want * this.price * saleMul(this.item)); stats.sold += pay;
         c.bubble.material = c.bubble.material.clone();
         c.bubble.material.map = bubbleTex('✅', '#ffffff');
         const pieces = Math.min(c.want, 5);
@@ -1575,7 +1571,7 @@ function hitOre(o, dmg, drop) {
   if (!o.alive) return 0;
   o.hp -= dmg; o.shakeT = 0.2; sfx('hit');
   if (o.hp <= 0) {
-    o.alive = false; o.top.visible = false; o.rubble.visible = true; o.regrow = 12;
+    o.alive = false; o.top.visible = false; o.rubble.visible = true; o.regrow = trait().id === 'gold' ? 6 : 12; stats.gold += 2;
     if (drop) for (let i = 0; i < 2; i++) {
       const a = Math.random() * Math.PI * 2;
       dropItem('gold', o.g.position.x, 1, o.g.position.z, Math.cos(a) * 1.5, 6, Math.sin(a) * 1.5);
@@ -1966,7 +1962,7 @@ function updateSpin(dt) {
     ax.position.set(x, 0.9, z);
     ax.userData.inner.rotation.y = clock * 16;
     for (const b of bears) if (b.alive && b.spinCd <= 0 && Math.hypot(b.g.position.x - x, b.g.position.z - z) < 1.0 + b.r) {
-      b.spinCd = 0.3; hitBear(b, 1, pp.x, pp.z);
+      b.spinCd = 0.3; hitBear(b, dmgP(), pp.x, pp.z);
     }
     for (const t of trees) if (t.alive && (t.spinCd || 0) <= 0 && Math.hypot(t.g.position.x - x, t.g.position.z - z) < 1.1) {
       t.spinCd = 0.35; hitTree(t, 1, true);
@@ -1977,13 +1973,11 @@ function updateSpin(dt) {
   }
 }
 
-// ================= はちゃめちゃ追加 =================
+// ================= 夜・強化カード・目標・引っ越し =================
 const CASH_VAL = 15;
-let atkMul = 1, giantK = 1, dmgP = 1, homerun = false;
-const chaos = { feverT: 0, nextFever: 60, rainT: 0, goldT: 45, stampT: 100, giantT: 0, nextGiant: 35, hasGiant: false, combo: 0, comboT: 0, sparkT: 0 };
-const comboEl = document.getElementById('combo'), bannerEl = document.getElementById('banner'), feverEl = document.getElementById('fever'), slotEl = document.getElementById('slot');
-function banner(text, color = '#ffd54a') {
-  bannerEl.textContent = T(text); bannerEl.style.color = color;
+const bannerEl = document.getElementById('banner');
+function banner(text) {
+  bannerEl.textContent = T(text);
   bannerEl.classList.remove('show'); void bannerEl.offsetWidth; bannerEl.classList.add('show');
 }
 function cashShower(x, y, z, n, val, spread = 1) {
@@ -2003,91 +1997,12 @@ function bearLegs(b, moving, dt, rate = 10) {
   b.legs[0].rotation.x = s; b.legs[3].rotation.x = s; b.legs[1].rotation.x = -s; b.legs[2].rotation.x = -s;
   b.g.rotation.z = moving ? Math.sin(b.phase) * 0.1 : 0;
 }
-function vanishBear(b) { b.alive = false; b.g.visible = false; b.dieT = 0; b.custom = null; }
-function launchBear(b, fx, fz, power) {
-  const dx = b.g.position.x - fx, dz = b.g.position.z - fz, d = Math.hypot(dx, dz) || 1;
-  const p = b.boss ? power * 0.5 : power;
-  b.launch = { vx: dx / d * 8 * p, vy: 10 * p + Math.random() * 4, vz: dz / d * 8 * p, sx: (Math.random() - 0.5) * 18, sz: 10 + Math.random() * 10 };
-}
-// ---- コンボ ----
+
+const stats = { kill: 0, wolf: 0, boss: 0, sold: 0, wood: 0, gold: 0 };
 function onBearKilled(b) {
-  chaos.combo = chaos.comboT > 0 ? chaos.combo + 1 : 1;
-  chaos.comboT = 2.5;
-  if (chaos.combo >= 3) {
-    comboEl.innerHTML = `<b>${chaos.combo}</b>コンボ！`; comboEl.classList.add('on');
-    const el = comboEl.querySelector('b');
-    if (el.animate) el.animate([{ transform: 'scale(1.9) rotate(-10deg)' }, { transform: 'scale(1)' }], { duration: 220 });
-    const bonus = chaos.combo * 2;
-    const from = new THREE.Vector3(b.g.position.x, 1.6, b.g.position.z);
-    fly('cash', from, (o) => player.stack.topWorld('cash', o), 0.45, () => { S.money += bonus; syncPlayer(); sfx('coin'); }, 2.2);
-  }
-  if (chaos.combo === 10) { banner('🔥 10コンボ！'); sfx('build'); }
-  else if (chaos.combo === 25) { banner('💥 25コンボ！！', '#ff8a3a'); sfx('build'); }
-  else if (chaos.combo > 0 && chaos.combo % 50 === 0) { banner(`🤯 ${chaos.combo}コンボ！！！`, '#ff5af0'); sfx('jackpot'); cashShower(b.g.position.x, 1.5, b.g.position.z, 20, 20); }
-  if (b.kind === 'yeti') { banner('❄️ イエティを倒した！', '#bfe8ff'); cashShower(b.g.position.x, 2.5, b.g.position.z, 30, 20, 1.3); confetti(b.g.position.x, b.g.position.z); sfx('jackpot'); }
-  if (b.golden) {
-    banner('💰 黄金の白熊を倒した！', '#ffe14a'); sfx('jackpot'); shake = Math.max(shake, 0.35);
-    cashShower(b.g.position.x, 1.6, b.g.position.z, 45, 20);
-    confetti(b.g.position.x, b.g.position.z);
-  }
-}
-// ---- 黄金の白熊 ----
-function spawnGolden() {
-  const [hx, hz] = herdSpot(true);
-  const herd = { tx: hx, tz: hz, wait: 999 };
-  herds.push(herd);
-  const b = spawnBear(herd, hx, hz);
-  b.golden = true; b.hp = b.maxHp = 14; b.lifeT = 35;
-  b.m.color.setHex(0xffc928);
-  const tag = makeSprite(bubbleTex('💰', '#fff3b0'), 0.9, 0.5); tag.position.y = 2.5; b.g.add(tag);
-  b.custom = goldenAI;
-  banner('✨ 黄金の白熊が出た！', '#ffe14a');
-  toast('✨ 倒すとお金がドバッ！');
-  return b;
-}
-function goldenAI(b, dt) {
-  b.lifeT -= dt;
-  const bp = b.g.position, pp = player.g.position;
-  if (b.lifeT <= 0) { puff(bp.x, bp.z, 1.5, 10); vanishBear(b); toast('黄金の白熊は逃げてしまった…'); return true; }
-  chaos.sparkT -= dt;
-  if (chaos.sparkT <= 0) { chaos.sparkT = 0.08; burst(bp.x, 1.8, bp.z, 1, 0xffe14a); }
-  const dx = bp.x - pp.x, dz = bp.z - pp.z, d = Math.hypot(dx, dz) || 1;
-  let mx = 0, mz = 0, sp = 0;
-  if (d < 9) { mx = dx / d - dz / d * 0.5; mz = dz / d + dx / d * 0.5; sp = 4.0; }
-  else { mx = Math.cos(b.phase * 0.05); mz = Math.sin(b.phase * 0.05); sp = 1.6; }
-  const cx = bp.x - zoneCenterX(), cz = bp.z - zoneCenterZ(), cd = Math.hypot(cx, cz);
-  if (cd > 26) { mx -= cx / cd * 1.5; mz -= cz / cd * 1.5; }
-  const ml = Math.hypot(mx, mz) || 1; mx /= ml; mz /= ml;
-  let moved = tryMoveBear(b, mx * sp * dt, mz * sp * dt);
-  if (!moved) moved = tryMoveBear(b, -mz * sp * dt, mx * sp * dt) || tryMoveBear(b, mz * sp * dt, -mx * sp * dt);
-  faceTo(b.g, mx, mz, dt, 10);
-  bearLegs(b, true, dt, sp > 2 ? 16 : 8);
-  return true;
-}
-// ---- 肉の雨フィーバー ----
-function startFever(sec = 10) {
-  chaos.feverT = sec; feverEl.classList.add('on');
-  banner('🥩 肉の雨フィーバー！', '#ff6a4a'); sfx('jackpot');
-}
-// ---- 白熊の大行進 ----
-function startStampede(n = 26) {
-  const z0 = zone.maxZ + 6.5, x0 = zone.minX - 18;
-  const herd = { tx: x0, tz: z0, wait: 999 };
-  herds.push(herd);
-  for (let i = 0; i < n; i++) {
-    const row = i % 3, col = Math.floor(i / 3);
-    const b = spawnBear(herd, x0 - col * 2.0 - row * 0.7, z0 + row * 1.9);
-    b.stampede = 6 + Math.random() * 1.5; b.custom = stampAI;
-  }
-  banner('🐻💨 白熊の大行進！', '#7fd8ff'); sfx('hurt'); shake = Math.max(shake, 0.2);
-}
-function stampAI(b, dt) {
-  b.g.position.x += b.stampede * dt;
-  b.g.rotation.y = Math.PI / 2;
-  bearLegs(b, true, dt, 18);
-  if (Math.random() < dt * 3) puff(b.g.position.x - 0.8, b.g.position.z, 0.5, 2);
-  if (b.g.position.x > zone.maxX + 26) vanishBear(b);
-  return true;
+  stats.kill++;
+  if (b.kind === 'wolf') stats.wolf++;
+  if (b.boss) { stats.boss++; cashShower(b.g.position.x, 2.2, b.g.position.z, 12, 20); }
 }
 // ---- 衝撃波の輪 ----
 const shockGeo = new THREE.RingGeometry(0.8, 1.0, 32).rotateX(-Math.PI / 2);
@@ -2103,358 +2018,251 @@ function updateShocks(dt) {
     if (k >= 1) { scene.remove(s.m); s.m.material.dispose(); shocks.splice(i, 1); }
   }
 }
-// ---- 大砲 ----
-const cannons = [], balls = [];
-const ballGeo = new THREE.SphereGeometry(0.3, 10, 8);
-function addCannon(x, z, instant) {
-  if (cannons.some(c => c.x === x && c.z === z)) return;
-  const g = new THREE.Group();
-  g.add(mesh(new THREE.BoxGeometry(1.3, 0.45, 1.7), 0x8a5a33, 0, 0.45, 0));
-  for (const sx of [-0.72, 0.72]) for (const sz of [-0.5, 0.55]) {
-    const w = mesh(new THREE.CylinderGeometry(0.38, 0.38, 0.14, 12).rotateZ(Math.PI / 2), 0x5a3a20, sx, 0.38, sz); g.add(w);
-  }
-  const barrel = new THREE.Group(); barrel.position.y = 1.0;
-  barrel.add(mesh(new THREE.CylinderGeometry(0.3, 0.42, 2.0, 14).rotateX(Math.PI / 2), 0x2b2f36, 0, 0, 0.45));
-  barrel.add(mesh(new THREE.TorusGeometry(0.33, 0.07, 6, 14), 0xc9a13a, 0, 0, 1.42));
-  barrel.add(mesh(new THREE.SphereGeometry(0.42, 10, 8), 0x2b2f36, 0, 0, -0.5));
-  barrel.rotation.x = -0.35;
-  g.add(barrel); g.add(blob(1.3));
-  const sign = makeSprite(bubbleTex('💣'), 0.9, 0.5); sign.position.y = 2.4; g.add(sign);
-  g.position.set(x, 0, z); scene.add(g);
-  if (!instant) pop(g);
-  cannons.push({ g, barrel, x, z, cd: 1.5, kick: 0 });
-}
-function updateCannons(dt) {
-  for (const c of cannons) {
-    c.cd -= dt;
-    if (c.kick > 0) { c.kick -= dt; c.barrel.position.z = -Math.max(0, c.kick) * 1.4; }
-    if (c.cd > 0) continue;
-    let best = null, bs = 0;
-    for (const b of bears) if (b.alive && !b.abduct) {
-      const d = Math.hypot(b.g.position.x - c.x, b.g.position.z - c.z);
-      if (d > 22 || d < 3) continue;
-      let s = 1 + (b.raid ? 3 : 0) + (b.golden ? 2 : 0);
-      for (const o of bears) if (o !== b && o.alive && Math.hypot(o.g.position.x - b.g.position.x, o.g.position.z - b.g.position.z) < 2.6) s++;
-      if (s > bs) { bs = s; best = b; }
-    }
-    if (!best) { c.cd = 0.5; continue; }
-    c.cd = 2.2;
-    const tx = best.g.position.x, tz = best.g.position.z, d = Math.hypot(tx - c.x, tz - c.z);
-    const ang = Math.atan2(tx - c.x, tz - c.z);
-    c.g.rotation.y = ang; c.kick = 0.22;
-    const from = new THREE.Vector3(c.x + Math.sin(ang) * 1.5, 1.5, c.z + Math.cos(ang) * 1.5);
-    const m = new THREE.Mesh(ballGeo, mat(0x1d1f24)); m.position.copy(from); scene.add(m);
-    balls.push({ m, from, tx, tz, t: 0, dur: 0.45 + d * 0.03, arc: 2 + d * 0.25 });
-    sfx('boom'); puff(from.x, from.z, 0.8, 5); shake = Math.max(shake, 0.08);
-  }
-  for (let i = balls.length - 1; i >= 0; i--) {
-    const b = balls[i]; b.t += dt; const k = Math.min(1, b.t / b.dur);
-    b.m.position.set(b.from.x + (b.tx - b.from.x) * k, b.from.y * (1 - k) + b.arc * 4 * k * (1 - k), b.from.z + (b.tz - b.from.z) * k);
-    if (k >= 1) { scene.remove(b.m); balls.splice(i, 1); explode(b.tx, b.tz, 2.8, 3); }
-  }
-}
-function explode(x, z, r, dmg) {
-  burst(x, 0.8, z, 12, 0xff8a2a); burst(x, 1.0, z, 8, 0xffe14a); burst(x, 0.6, z, 6, 0x333333);
-  puff(x, z, 2, 10); shockwave(x, z, r * 1.4, 0xffa030);
-  sfx('boom'); shake = Math.max(shake, 0.22);
-  for (const b of bears) if (b.alive && !b.abduct && Math.hypot(b.g.position.x - x, b.g.position.z - z) < r + (b.boss ? 1.2 : 0)) hitBear(b, dmg, x, z, { launch: 1.1 });
-}
-// ---- ペンギン部隊 ----
-const penguins = [];
-const pgGeo = {
-  body: new THREE.SphereGeometry(0.36, 10, 8), belly: new THREE.SphereGeometry(0.28, 10, 8),
-  head: new THREE.SphereGeometry(0.25, 10, 8), beak: new THREE.ConeGeometry(0.08, 0.22, 6).rotateX(Math.PI / 2),
-  foot: new THREE.BoxGeometry(0.14, 0.05, 0.2), wing: new THREE.BoxGeometry(0.07, 0.38, 0.22), eye: new THREE.SphereGeometry(0.045, 6, 4),
+
+// ---- 村の特徴（引っ越すたびに変わる） ----
+let village = 1;
+const TRAITS = [
+  { id: 'none', name: 'はじまりの村', desc: 'ふつうの村' },
+  { id: 'wolf', name: 'オオカミの谷', desc: 'オオカミが多い。肉が1.3倍で売れる' },
+  { id: 'forest', name: '深い森', desc: '木がすぐ生える。木材が2倍で売れる' },
+  { id: 'night', name: '長い夜の村', desc: '夜の波が1つ多い。強化は4つから選べる' },
+  { id: 'gold', name: '金脈の村', desc: '鉱石がすぐ復活する。夜の敵が1.3倍' },
+];
+function traitOf(v) { return v <= 1 ? TRAITS[0] : TRAITS[1 + (v - 2) % 4]; }
+function trait() { return traitOf(village); }
+
+// ---- 夜明けに選ぶ強化（この村にいる間ずっと効く） ----
+const skills = {};
+const SKILL_MAX = 5;
+const SKILLS = {
+  atk: ['⚔️', '武器の威力', '自分の攻撃 +1'],
+  rate: ['💨', '攻撃の速さ', '攻撃の間隔 -15%'],
+  range: ['🎯', '届く範囲', '攻撃と拾う範囲 +15%'],
+  foot: ['👟', '足の速さ', '移動 +10%'],
+  hp: ['❤️', '体力', '自分の体力 +15'],
+  sale: ['💰', '商売上手', '売値 +12%'],
+  meat: ['🥩', 'さばき上手', '敵1頭の肉 +1'],
+  crew: ['🧑‍🔧', '働き者', '働き手全員の速さ +15%'],
+  tower: ['🗼', '見張りの腕', '見張り台の威力 +1'],
+  stove: ['🔥', 'ストーブの守り', 'ストーブの耐久 +40'],
+  fence: ['🚧', '頑丈な柵', '柵が受けるダメージ -20%'],
 };
-function addPenguins(n, instant) {
-  for (let i = 0; i < n; i++) {
-    const g = new THREE.Group();
-    const body = new THREE.Mesh(pgGeo.body, mat(0x22262e)); body.scale.y = 1.3; body.position.y = 0.48; g.add(body);
-    const belly = new THREE.Mesh(pgGeo.belly, mat(0xffffff)); belly.scale.set(0.95, 1.25, 0.8); belly.position.set(0, 0.45, 0.14); g.add(belly);
-    g.add(mesh(pgGeo.head, 0x22262e, 0, 1.0, 0.02));
-    g.add(mesh(pgGeo.beak, 0xffa22a, 0, 0.98, 0.3));
-    for (const s of [-1, 1]) {
-      g.add(mesh(pgGeo.eye, 0xffffff, s * 0.1, 1.06, 0.2));
-      g.add(mesh(pgGeo.foot, 0xffa22a, s * 0.13, 0.03, 0.12));
-    }
-    const wL = mesh(pgGeo.wing, 0x22262e, 0.38, 0.55, 0), wR = mesh(pgGeo.wing, 0x22262e, -0.38, 0.55, 0);
-    g.add(wL, wR, blob(0.4));
-    const hx = -8.4 + (i % 3) * 0.8, hz = -6.0 + Math.floor(i / 3) * 0.8 + penguins.length * 0.05;
-    g.position.set(hx, 0, hz); scene.add(g);
-    if (!instant) pop(g);
-    penguins.push({ g, wL, wR, hx, hz, target: null, cd: Math.random() * 0.5, phase: Math.random() * 6, peck: 0 });
-  }
+function sk(k) { return skills[k] || 0; }
+function dmgP() { return 1 + sk('atk') + perk('atk'); }
+function atkMul() { return Math.pow(0.85, sk('rate')); }
+function rangeK() { return 1 + 0.15 * sk('range'); }
+function saleMul(item) {
+  const t = trait().id;
+  return (1 + 0.12 * sk('sale') + 0.1 * perk('sale')) * (1 + 0.2 * (village - 1)) *
+    (t === 'wolf' && item !== 'wood' ? 1.3 : 1) * (t === 'forest' && item === 'wood' ? 2 : 1);
 }
-function updatePenguins(dt) {
-  for (const p of penguins) {
-    const pos = p.g.position;
-    if (p.target && (!p.target.alive || p.target.abduct)) p.target = null;
-    if (!p.target) {
-      let bd = 24;
-      for (const b of bears) if (b.alive && !b.abduct && !b.stampede) {
-        const d = Math.hypot(b.g.position.x - pos.x, b.g.position.z - pos.z);
-        if (d < bd) { bd = d; p.target = b; }
-      }
-    }
-    let tx = p.hx, tz = p.hz, stop = 0.1, moving = false;
-    if (p.target) { tx = p.target.g.position.x; tz = p.target.g.position.z; stop = p.target.r + 0.45; }
-    const dx = tx - pos.x, dz = tz - pos.z, d = Math.hypot(dx, dz);
-    if (d > stop) {
-      const sp = Math.min(d - stop, 4.6 * dt);
-      pos.x += dx / d * sp; pos.z += dz / d * sp; moving = true;
-      faceTo(p.g, dx, dz, dt, 12);
-    } else if (p.target) {
-      faceTo(p.g, dx, dz, dt, 12);
-      p.cd -= dt;
-      if (p.cd <= 0) { p.cd = 0.45; p.peck = 0.18; hitBear(p.target, 1, pos.x, pos.z); }
-    }
-    p.phase += dt * (moving ? 16 : 4);
-    p.g.rotation.z = moving ? Math.sin(p.phase) * 0.28 : 0;
-    const fl = moving ? Math.sin(p.phase * 1.3) * 0.5 : 0;
-    p.wL.rotation.z = 0.25 + fl; p.wR.rotation.z = -0.25 - fl;
-    if (p.peck > 0) { p.peck -= dt; p.g.rotation.x = Math.sin(Math.max(0, p.peck) / 0.18 * Math.PI) * 0.7; } else p.g.rotation.x = 0;
-  }
+function applySkills() {
+  player.speed = 5.2 * (1 + 0.1 * sk('foot'));
+  const gain = 40 + 15 * sk('hp') - player.maxHp;
+  player.maxHp += gain; player.hp += gain;
+  setBar(player.bar, player.hp / player.maxHp, 0x55dd55);
+  const g2 = 100 + 40 * sk('stove') - stoveState.max;
+  stoveState.max += g2; stoveState.hp += g2;
 }
-// ---- UFO ----
-let ufo = null;
-function addUfo(instant) {
-  const g = new THREE.Group();
-  const disk = mesh(new THREE.SphereGeometry(1.0, 20, 10), 0xb8c4d0); disk.scale.set(1.9, 0.32, 1.9); g.add(disk);
-  const dome = new THREE.Mesh(new THREE.SphereGeometry(0.75, 16, 10, 0, Math.PI * 2, 0, Math.PI / 2),
-    new THREE.MeshLambertMaterial({ color: 0x7ff0ff, transparent: true, opacity: 0.75 }));
-  dome.position.y = 0.15; g.add(dome);
-  // 中の白熊（乗組員）
-  g.add(mesh(new THREE.BoxGeometry(0.4, 0.4, 0.4), 0xffffff, 0, 0.45, 0));
-  const lights = [];
-  for (let k = 0; k < 10; k++) {
-    const a = k / 10 * Math.PI * 2;
-    const l = new THREE.Mesh(new THREE.SphereGeometry(0.11, 6, 4), new THREE.MeshBasicMaterial({ color: 0xffffff }));
-    l.position.set(Math.cos(a) * 1.75, -0.05, Math.sin(a) * 1.75); g.add(l); lights.push(l);
-  }
-  const beam = new THREE.Mesh(new THREE.ConeGeometry(1.5, 5.5, 20, 1, true),
-    new THREE.MeshBasicMaterial({ color: 0x9ffcff, transparent: true, opacity: 0.3, depthWrite: false, side: THREE.DoubleSide }));
-  beam.position.y = -2.75; beam.visible = false; g.add(beam);
-  g.position.set(0, 5.5, -3); g.scale.setScalar(0.8); scene.add(g);
-  if (!instant) pop(g);
-  ufo = { g, beam, lights, state: 'seek', target: null, t: 0, cool: 0 };
+let paused = false;
+function pauseGame(on) {
+  paused = on;
+  if (on) { input.active = false; input.x = input.y = 0; joyEl.style.display = 'none'; }
 }
-function updateUfo(dt) {
-  const u = ufo, gp = u.g.position;
-  gp.y = 5.5 + Math.sin(clock * 2) * 0.25;
-  u.g.rotation.y += dt * 1.5;
-  u.lights.forEach((l, k) => l.material.color.setHSL(((clock * 1.5 + k / 10) % 1), 1, 0.6));
-  if (u.state === 'beam') {
-    const b = u.target;
-    if (!b || !b.alive) { u.state = 'seek'; u.beam.visible = false; u.target = null; return; }
-    u.t += dt;
-    b.g.position.set(gp.x, Math.min(4.2, u.t * 3.2), gp.z);
-    b.g.rotation.y += dt * 12;
-    b.g.scale.setScalar(b.baseS * Math.max(0.15, 1 - u.t * 0.6));
-    u.beam.material.opacity = 0.25 + Math.sin(clock * 30) * 0.08;
-    if (u.t > 1.4) {
-      vanishBear(b); sfx('pop');
-      onBearKilled(b);
-      const n = b.boss ? 24 : 4;
-      const from = new THREE.Vector3(gp.x, 4.5, gp.z);
-      for (let k = 0; k < n; k++) {
-        if (hopper) hopper.receive(from, 0.9 + k * 0.03, 3);
-        else dropItem('meat', gp.x, 4, gp.z, (Math.random() - 0.5) * 3, 0, (Math.random() - 0.5) * 3);
-      }
-      u.state = 'seek'; u.beam.visible = false; u.target = null; u.cool = 0.5;
+const cardsEl = document.getElementById('cards'), perksEl = document.getElementById('perks');
+function sheetButton(box, icon, title, sub, onClick) {
+  const b = document.createElement('button');
+  b.innerHTML = `<span class="e">${icon}</span><span>${T(title)}<small>${T(sub)}</small></span>`;
+  b.addEventListener('click', onClick); box.appendChild(b);
+  return b;
+}
+function openCards() {
+  cyc.card = true;
+  const n = trait().id === 'night' ? 4 : 3;
+  // 読み込み直しても同じ候補が出るように、候補も保存する
+  if (!cyc.offer) {
+    const pool = Object.keys(SKILLS).filter(k => sk(k) < SKILL_MAX);
+    cyc.offer = [];
+    while (cyc.offer.length < n && pool.length) cyc.offer.push(pool.splice(Math.floor(Math.random() * pool.length), 1)[0]);
+  }
+  const box = cardsEl.firstElementChild; box.innerHTML = `<h2>🌅 ${cyc.night}回目の夜を越えた！</h2><p>強化を1つ選ぼう</p>`;
+  const opened = performance.now();
+  const choose = (fn) => () => {
+    if (performance.now() - opened < 400 || !cyc.card) return; // 押し間違い防止
+    fn(); cyc.card = false; cyc.offer = null; cardsEl.style.display = 'none'; pauseGame(false); sfx('build'); save();
+  };
+  for (const k of cyc.offer) {
+    const [icon, name, desc] = SKILLS[k];
+    sheetButton(box, icon, `${name} Lv${sk(k) + 1}`, desc, choose(() => { skills[k] = sk(k) + 1; applySkills(); toast(`${icon} ${name} が Lv${sk(k)} になった！`); }));
+  }
+  if (!cyc.offer.length) sheetButton(box, '💵', 'ごほうび', '強化は全部最大！ お金 +1000', choose(() => { S.money += 1000; syncPlayer(); }));
+  pauseGame(true); cardsEl.style.display = 'flex';
+}
+
+// ---- 昼と夜 ----
+const DAY_LEN = 60, WAVE_GAP = 14;
+const cyc = { phase: 'early', t: 0, night: 0, wave: 0, scout: false, card: false, offer: null };
+let nightK = 0;
+const skyDay = new THREE.Color(TH.sky), skyNight = new THREE.Color(JUNGLE ? 0x12303a : 0x1d2b4d);
+function nightWaves() { return trait().id === 'night' ? 4 : 3; }
+function startNight() {
+  cyc.phase = 'night'; cyc.t = 0; cyc.wave = 0;
+  banner('🌙 夜が来た！ 本丸を守ろう'); sfx('hurt');
+}
+function endNight(win) {
+  for (const b of bears) if (b.alive && b.raid) { puff(b.g.position.x, b.g.position.z, 1, 4); b.alive = false; b.g.visible = false; b.dieT = 0; }
+  cyc.phase = 'day'; cyc.t = 0; cyc.scout = false;
+  if (!win) { banner('🌅 守りきれなかった… 今夜もう一度'); return; }
+  cyc.night++;
+  const gain = 50 + 30 * cyc.night;
+  S.money += gain; syncPlayer();
+  toast(`🌅 朝が来た！ ごほうび 💵${gain}`);
+  openCards(); save();
+}
+function updateCycle(dt) {
+  if (cyc.phase === 'early') {
+    // 設備5つまでは練習：少しずつ攻めてくるだけ
+    if (done.size >= 5) { cyc.phase = 'day'; cyc.t = 0; }
+    else { raidT -= dt; if (raidT <= 0) { raidT = 35; startRaid(4 + done.size); } }
+  } else if (cyc.phase === 'day') {
+    cyc.t += dt;
+    if (!cyc.scout && cyc.t > DAY_LEN / 2) { cyc.scout = true; startRaid(Math.min(10, 4 + Math.floor(cyc.night / 2)), { scout: true }); }
+    if (cyc.t >= DAY_LEN) startNight();
+  } else {
+    cyc.t += dt;
+    const W = nightWaves();
+    if (cyc.wave < W && cyc.t > 2 + cyc.wave * WAVE_GAP) {
+      cyc.wave++;
+      const last = cyc.wave === W, no = cyc.night + 1;
+      const boss = last && no % 3 === 0 ? (no % 6 === 0 ? 'yeti' : 'bear') : null;
+      startRaid(Math.min(20, Math.round((6 + no * 1.3) * (trait().id === 'gold' ? 1.3 : 1))), { boss });
     }
+    if (cyc.wave >= W && (!bears.some(b => b.alive && b.raid) || cyc.t > 2 + W * WAVE_GAP + 60)) endNight(true);
+  }
+  const target = cyc.phase === 'night' ? 1 : 0;
+  if (Math.abs(nightK - target) > 0.001) {
+    nightK += Math.sign(target - nightK) * Math.min(Math.abs(target - nightK), dt / 2);
+    hemi.intensity = 1.35 - 0.7 * nightK; sun.intensity = 2.1 - 1.7 * nightK;
+    hemi.color.setRGB(1 - 0.35 * nightK, 1 - 0.22 * nightK, 1);
+    scene.background.copy(skyDay).lerp(skyNight, nightK); scene.fog.color.copy(scene.background);
+  }
+  updateDayUI();
+}
+const dayEl = document.getElementById('day'), dayTx = dayEl.querySelector('span'), dayBar = dayEl.querySelector('i');
+let dayShown = null;
+function updateDayUI() {
+  const W = nightWaves();
+  const tx = cyc.phase === 'early' ? '' : cyc.phase === 'day' ? `☀️ ${cyc.night + 1}日目` : `🌙 夜 波${Math.max(1, cyc.wave)}/${W}`;
+  if (tx !== dayShown) { dayShown = tx; dayTx.textContent = tx; dayEl.style.display = tx ? 'block' : 'none'; }
+  dayBar.style.width = Math.min(100, 100 * (cyc.phase === 'day' ? cyc.t / DAY_LEN : cyc.wave / W)) + '%';
+}
+
+// ---- 目標：いつも1つ、すぐ届くものを出す ----
+const QUESTS = [
+  ['kill', 10, 30], ['build', 5, 50], ['night', 1, 100], ['wolf', 6, 80], ['build', 10, 150], ['kill', 80, 150], ['night', 3, 250],
+  ['sold', 500, 200], ['wood', 60, 200], ['boss', 1, 400], ['build', 15, 400], ['night', 5, 500], ['sold', 2000, 600], ['gold', 20, 600],
+  ['build', 22, 800], ['night', 8, 900], ['boss', 1, 900], ['build', 29, 1500], ['night', 10, 2000],
+];
+const LOOP_QUESTS = [['kill', 300, 1000], ['sold', 5000, 1200], ['nights', 2, 1500], ['wood', 150, 1000], ['gold', 50, 1200], ['boss', 1, 1500]];
+const Q_TEXT = {
+  kill: n => `敵を${n}頭倒す`, wolf: n => `オオカミを${n}匹倒す`, boss: n => `ボスを${n}頭倒す`, sold: n => `売上 💵${n}`, wood: n => `木材を${n}本切る`,
+  gold: n => `金を${n}個掘る`, build: n => `設備を${n}個つくる`, night: n => `${n}回目の夜を越える`, nights: n => `夜をあと${n}回越える`,
+};
+const quest = { i: 0, base: null };
+function questDef() {
+  if (quest.i < QUESTS.length) { const [type, n, reward] = QUESTS[quest.i]; return { type, n, reward }; }
+  const k = quest.i - QUESTS.length, [type, n, reward] = LOOP_QUESTS[k % LOOP_QUESTS.length], m = 1 + 0.4 * Math.floor(k / LOOP_QUESTS.length);
+  return { type, n: type === 'boss' || type === 'nights' ? n : Math.round(n * m), reward: Math.round(reward * m) };
+}
+function questValue(type) { return type === 'build' ? done.size : type === 'night' || type === 'nights' ? cyc.night : stats[type]; }
+function startQuest(resume) {
+  for (;;) {
+    const d = questDef();
+    const locked = (d.type === 'wood' && !done.has(10)) || (d.type === 'gold' && !done.has(18));
+    const already = (d.type === 'build' || d.type === 'night') && questValue(d.type) >= d.n;
+    if (!locked && !already) break;
+    quest.i++; quest.base = null;
+  }
+  if (!resume || quest.base === null) { const d = questDef(); quest.base = d.type === 'build' || d.type === 'night' ? 0 : questValue(d.type); }
+  questShown = '';
+}
+const questEl = document.getElementById('quest'), questTx = questEl.querySelector('span'), questRw = questEl.querySelector('small'), questBar = questEl.querySelector('i');
+let questShown = '';
+function updateQuest() {
+  const d = questDef(), v = Math.max(0, questValue(d.type) - quest.base);
+  if (v >= d.n) {
+    S.money += d.reward; syncPlayer(); sfx('build');
+    toast(`🎯 目標達成！ 💵${d.reward}`);
+    quest.i++; startQuest(false); save();
     return;
   }
-  u.cool -= dt;
-  if (!u.target || !u.target.alive || u.target.abduct) {
-    u.target = null; let bd = 1e9;
-    for (const b of bears) if (b.alive && !b.abduct && !b.stampede) {
-      const d = Math.hypot(b.g.position.x - gp.x, b.g.position.z - gp.z) - (b.raid ? 20 : 0);
-      if (d < bd && Math.hypot(b.g.position.x - zoneCenterX(), b.g.position.z - zoneCenterZ()) < 34) { bd = d; u.target = b; }
+  const key = quest.i + ':' + v;
+  if (key === questShown) return;
+  questShown = key;
+  questTx.textContent = '🎯 ' + T(Q_TEXT[d.type](d.n)); questRw.textContent = `${v}/${d.n}`;
+  questBar.style.width = 100 * v / d.n + '%';
+}
+
+// ---- 引っ越し：村を手放し、⭐で力を受け継ぐ ----
+const MOVE_NIGHT = 10, MOVE_BUILD = 29;
+const PERKS = {
+  start: ['💵', '開始資金', '引っ越した村で +💵150', 5],
+  cheap: ['🏷️', '値切り上手', '設備の値段 -6%', 5],
+  sale: ['💰', '評判', '売値 +10%', 5],
+  atk: ['⚔️', '鍛えた腕', '自分の攻撃 +1', 3],
+  crew: ['🧑‍🔧', '良い仲間', '働き手の速さ +10%', 5],
+};
+function canMove() { return done.size >= MOVE_BUILD && cyc.night >= MOVE_NIGHT; }
+function moveStars() { return 2 + Math.floor(cyc.night / 5); }
+let movedIn = false; // 引っ越した直後の1回だけ、受け継ぐ力の画面を出す
+function updateMoveUI() {
+  document.getElementById('b-perks').textContent = `⭐ 受け継ぐ力（⭐${META.stars}）`;
+  const b = document.getElementById('b-move');
+  b.disabled = !canMove();
+  b.textContent = canMove() ? `🚚 次の村へ引っ越す（⭐+${moveStars()}）` : `🚚 引っ越し：設備${Math.min(done.size, MOVE_BUILD)}/${MOVE_BUILD}・夜${Math.min(cyc.night, MOVE_NIGHT)}/${MOVE_NIGHT}`;
+  document.getElementById('b-stage-now').textContent = `今：${JUNGLE ? 'ジャングル' : '雪原'}・${T(trait().name)}`;
+}
+function moveVillage(ask = true) {
+  if (!canMove()) return;
+  const nx = traitOf(village + 1), st = moveStars();
+  if (ask && !confirm(T(`次は「${nx.name}」（${nx.desc}）。\n今の村の設備・お金・強化は手放し、⭐${st}をもらって最初から始めます。敵は強くなりますが、売値も上がります。引っ越しますか？`))) return;
+  META.stars += st; saveMeta();
+  resetting = true;
+  localStorage.setItem(SAVE_KEY, JSON.stringify({ v: 3, tc: TILE_DEFS.length, done: [], paid: {}, S: { meat: 0, wood: 0, money: 150 * perk('start'), cooked: 0, gold: 0 }, shops: {}, px: 0, pz: 3, village: village + 1, movedIn: true }));
+  location.reload();
+}
+function openPerks() {
+  document.getElementById('menu').style.display = 'none';
+  let changed = false;
+  const box = perksEl.firstElementChild;
+  const draw = () => {
+    box.innerHTML = `<h2>⭐ 受け継ぐ力</h2><p>${T(`${village}つ目の村「${trait().name}」<br>${trait().desc}`)}</p><p>持っている ⭐${META.stars}（引っ越すともらえる）</p>`;
+    for (const [k, [icon, name, desc, max]] of Object.entries(PERKS)) {
+      const lv = perk(k), cost = lv + 1;
+      const b = sheetButton(box, icon, `${name} Lv${lv}`, lv >= max ? '最大' : `${desc}　⭐${cost}`, () => {
+        if (META.stars < cost) return;
+        META.stars -= cost; META.perks[k] = lv + 1; changed = true; saveMeta(); sfx('build');
+        if (k === 'start') { S.money += 150; syncPlayer(); }
+        draw();
+      });
+      b.disabled = lv >= max || META.stars < cost;
     }
-  }
-  const tx = u.target ? u.target.g.position.x : 0, tz = u.target ? u.target.g.position.z : -3;
-  const dx = tx - gp.x, dz = tz - gp.z, d = Math.hypot(dx, dz);
-  if (d > 0.3) { const sp = Math.min(d, 10 * dt); gp.x += dx / d * sp; gp.z += dz / d * sp; }
-  else if (u.target && u.cool <= 0) {
-    u.state = 'beam'; u.t = 0; u.beam.visible = true;
-    u.target.abduct = true; u.target.custom = () => true; u.target.bar.visible = false;
-    sfx('ufo');
-  }
+    const c = document.createElement('button'); c.className = 'go'; c.textContent = '閉じる';
+    c.addEventListener('click', () => {
+      perksEl.style.display = 'none'; pauseGame(false);
+      if (changed) { save(); location.reload(); } // 値段などを計算し直す
+    });
+    box.appendChild(c);
+  };
+  draw(); pauseGame(true); perksEl.style.display = 'flex';
 }
-// ---- ストーブのレーザー ----
-let laser = null;
-const beamGeo = new THREE.CylinderGeometry(1, 1, 1, 8, 1, true);
-function addLaser(instant) {
-  const top = new THREE.Box3().setFromObject(stove).max.y;
-  const eye = new THREE.Mesh(new THREE.OctahedronGeometry(0.45), new THREE.MeshBasicMaterial({ color: 0xff2a4a }));
-  eye.position.set(0, top + 0.7, 0); scene.add(eye);
-  if (!instant) pop(eye);
-  laser = { eye, cd: 1, beams: [] };
-}
-function updateLaser(dt) {
-  const L = laser;
-  L.eye.rotation.y += dt * 3; L.eye.position.y += Math.sin(clock * 3) * 0.004;
-  L.cd -= dt;
-  if (L.cd <= 0) {
-    let best = null, bd = 1e9;
-    for (const b of bears) if (b.alive && !b.abduct) {
-      const d = Math.hypot(b.g.position.x, b.g.position.z);
-      const score = d - (b.raid ? 30 : 0) - (b.golden ? 10 : 0);
-      if (d < 17 && score < bd) { bd = score; best = b; }
-    }
-    if (best) {
-      L.cd = 0.6;
-      const a = L.eye.position, bt = new THREE.Vector3(best.g.position.x, 0.9 * best.baseS, best.g.position.z);
-      const dir = bt.clone().sub(a), len = dir.length();
-      for (const [w, col, op] of [[0.07, 0xffffff, 1], [0.2, 0xff2a4a, 0.55]]) {
-        const m = new THREE.Mesh(beamGeo, new THREE.MeshBasicMaterial({ color: col, transparent: true, opacity: op, depthWrite: false }));
-        m.scale.set(w, len, w);
-        m.position.copy(a).addScaledVector(dir, 0.5);
-        m.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), dir.clone().normalize());
-        scene.add(m); L.beams.push({ m, t: 0.14 });
-      }
-      burst(bt.x, bt.y, bt.z, 4, 0xff6a2a);
-      hitBear(best, 2, 0, 0);
-      sfx('zap');
-    } else L.cd = 0.3;
-  }
-  for (let i = L.beams.length - 1; i >= 0; i--) {
-    const b = L.beams[i]; b.t -= dt;
-    b.m.scale.x = b.m.scale.z = b.m.scale.x * 0.9;
-    if (b.t <= 0) { scene.remove(b.m); b.m.material.dispose(); L.beams.splice(i, 1); }
-  }
-}
-// ---- スロットマシン ----
-let slot = null;
-const SLOT_SYM = ['🥩', '💵', '🐻', '🍄', '👑', '🪵'];
-function addSlot(x, z, instant) {
-  const g = new THREE.Group();
-  g.add(mesh(new THREE.BoxGeometry(1.5, 2.2, 1.0), 0xd9302f, 0, 1.1, 0));
-  g.add(mesh(new THREE.BoxGeometry(1.2, 0.6, 0.05), 0xffffff, 0, 1.55, 0.52));
-  g.add(mesh(new THREE.BoxGeometry(1.6, 0.25, 1.1), 0xffc83a, 0, 2.3, 0));
-  const light = new THREE.Mesh(new THREE.SphereGeometry(0.25, 10, 8), new THREE.MeshBasicMaterial({ color: 0xffe14a }));
-  light.position.y = 2.6; g.add(light);
-  const lever = new THREE.Group(); lever.position.set(0.85, 1.3, 0);
-  lever.add(mesh(new THREE.CylinderGeometry(0.05, 0.05, 0.9), 0xcccccc, 0, 0.45, 0));
-  lever.add(mesh(new THREE.SphereGeometry(0.13, 8, 6), 0xff3030, 0, 0.92, 0));
-  g.add(lever, blob(1.1));
-  const sign = makeSprite(bubbleTex('🎰 ¥100'), 1.4, 0.6); sign.position.y = 3.3; g.add(sign);
-  g.position.set(x - 2.0, 0, z); g.rotation.y = Math.PI / 2 - 0.2; scene.add(g);
-  if (!instant) pop(g);
-  const pad = zoneMarker('🎰'); pad.position.set(x, 0.05, z); scene.add(pad);
-  slot = { x, z, g, light, lever, spinning: false, t: 0, cd: 0, result: null, rollT: 0, hideT: 0 };
-}
-function slotResult() {
-  const r = Math.random(), pick = () => SLOT_SYM[Math.floor(Math.random() * SLOT_SYM.length)];
-  if (r < 0.03) return ['👑', '👑', '👑'];
-  if (r < 0.12) return ['💵', '💵', '💵'];
-  if (r < 0.22) return ['🥩', '🥩', '🥩'];
-  if (r < 0.30) return ['🐻', '🐻', '🐻'];
-  if (r < 0.37) return ['🍄', '🍄', '🍄'];
-  if (r < 0.65) { const s = pick(); let o = pick(); while (o === s) o = pick(); return [s, s, o]; }
-  let a = pick(), b = pick(), c = pick();
-  while (b === a) b = pick(); while (c === a || c === b) c = pick();
-  return [a, b, c];
-}
-function slotPayout(res) {
-  const sx = slot.g.position.x, sz = slot.g.position.z;
-  const [a, b, c] = res;
-  if (a === b && b === c) {
-    if (a === '👑') { banner('👑 ジャックポット！！', '#ffe14a'); cashShower(sx, 2.8, sz, 90, 60, 1.6); confetti(sx, sz); shake = 0.5; sfx('jackpot'); }
-    else if (a === '💵') { banner('💵 お金の雨！', '#7dff8a'); cashShower(sx, 2.8, sz, 45, 25, 1.3); sfx('jackpot'); }
-    else if (a === '🥩') startFever(12);
-    else if (a === '🐻') { banner('🐻 白熊が大量発生！', '#ff6a6a'); startStampede(30); const [hx, hz] = herdSpot(true); const h = { tx: hx, tz: hz, wait: 2 }; herds.push(h); spawnBear(h, hx, hz, true); }
-    else if (a === '🍄') startGiant(12);
-    else if (a === '🪵') { banner('🪵 木がどっさり！', '#e0a060'); for (let k = 0; k < 30; k++) { const an = Math.random() * 6.28; dropItem('wood', sx, 2.5, sz, Math.cos(an) * 3, 7, Math.sin(an) * 3); } }
-  } else if (a === b) {
-    toast('2つそろった！ ¥250'); cashShower(sx, 2.6, sz, 10, 25, 0.8); sfx('coin');
-  } else toast('はずれ…');
-}
-function updateSlot(dt) {
-  const s = slot, pp = player.g.position;
-  s.light.material.color.setHSL(s.spinning ? (clock * 4) % 1 : 0.14, 1, s.spinning ? 0.6 : 0.55 + Math.sin(clock * 5) * 0.1);
-  s.cd -= dt;
-  if (!s.spinning && s.cd <= 0 && Math.hypot(pp.x - s.x, pp.z - s.z) < 1.25 && S.money >= 100) {
-    S.money -= 100; syncPlayer();
-    fly('cash', player.stack.topWorld('cash'), (o) => o.set(s.g.position.x, 2.2, s.g.position.z), 0.3, null, 1.2);
-    s.spinning = true; s.t = 0; s.result = slotResult(); s.hideT = 0;
-    slotEl.style.display = 'flex'; sfx('pay');
-  }
-  if (s.spinning) {
-    s.t += dt;
-    s.lever.rotation.x = s.t < 0.3 ? -s.t * 3 : Math.min(0, -0.9 + (s.t - 0.3) * 3);
-    s.rollT -= dt;
-    if (s.rollT <= 0) {
-      s.rollT = 0.06;
-      const spans = slotEl.children;
-      for (let k = 0; k < 3; k++) spans[k].textContent = s.t > 0.7 + k * 0.35 ? s.result[k] : SLOT_SYM[Math.floor(Math.random() * SLOT_SYM.length)];
-      sfx('pay');
-    }
-    if (s.t > 0.7 + 2 * 0.35 + 0.15) {
-      s.spinning = false; s.cd = 0.5; s.hideT = 1.6;
-      slotPayout(s.result);
-    }
-  } else if (s.hideT > 0) { s.hideT -= dt; if (s.hideT <= 0 && !s.spinning) slotEl.style.display = 'none'; }
-}
-// ---- 巨大化 ----
-function startGiant(sec = 9) {
-  chaos.giantT = sec; banner('🍄 巨大化！！', '#ff7af0'); sfx('jackpot'); shake = Math.max(shake, 0.3);
-}
-// ---- まとめて更新 ----
-function updateChaos(dt) {
-  const pp = player.g.position;
-  // コンボの残り時間
-  if (chaos.comboT > 0) { chaos.comboT -= dt; if (chaos.comboT <= 0) { chaos.combo = 0; comboEl.classList.remove('on'); } }
-  // イベントの時計
-  if (done.size >= 5) {
-    chaos.nextFever -= dt;
-    if (chaos.nextFever <= 0 && chaos.feverT <= 0) { chaos.nextFever = 50 + Math.random() * 30; startFever(10); }
-  }
-  if (done.size >= 8) {
-    chaos.goldT -= dt;
-    if (chaos.goldT <= 0) { chaos.goldT = 45 + Math.random() * 25; if (!bears.some(b => b.alive && b.golden)) spawnGolden(); }
-  }
-  if (done.size >= 12) {
-    chaos.stampT -= dt;
-    if (chaos.stampT <= 0) { chaos.stampT = 90 + Math.random() * 40; startStampede(); }
-  }
-  if (chaos.hasGiant) {
-    chaos.nextGiant -= dt;
-    if (chaos.nextGiant <= 0 && chaos.giantT <= 0) { chaos.nextGiant = 45 + Math.random() * 15; startGiant(9); }
-  }
-  // フィーバー中：空から肉、足も手も速い
-  let spd = 1, atk = 1;
-  if (chaos.feverT > 0) {
-    chaos.feverT -= dt;
-    chaos.rainT -= dt;
-    while (chaos.rainT <= 0) {
-      chaos.rainT += 0.1;
-      const a = Math.random() * Math.PI * 2, r = 1.2 + Math.random() * 6;
-      dropItem('meat', pp.x + Math.cos(a) * r, 10 + Math.random() * 4, pp.z + Math.sin(a) * r, 0, -3, 0);
-    }
-    spd *= 1.5; atk *= 0.5;
-    playerRing.material.color.setHSL((clock * 2) % 1, 1, 0.6);
-    if (chaos.feverT <= 0) { feverEl.classList.remove('on'); playerRing.material.color.setHex(0x3fe0ff); toast('フィーバー終わり！'); }
-  }
-  // 巨大化：大きくなって、斧の範囲と威力が上がる
-  let target = 1;
-  if (chaos.giantT > 0) {
-    chaos.giantT -= dt; target = 2.3; spd *= 1.2;
-    if (player.vel.lengthSq() > 1 && Math.sin(clock * 9) > 0.97) { shake = Math.max(shake, 0.08); puff(pp.x, pp.z, 1, 3); }
-    if (chaos.giantT <= 0) toast('元の大きさに戻った');
-  }
-  const sc = player.g.scale.x + (target - player.g.scale.x) * Math.min(1, dt * 6);
-  player.g.scale.setScalar(sc);
-  giantK = sc; dmgP = sc > 1.5 ? 3 : 1;
-  player.speed = 5.2 * spd; atkMul = atk;
-  // 設備
-  updateCannons(dt);
-  updatePenguins(dt);
-  if (ufo) updateUfo(dt);
-  if (laser) updateLaser(dt);
-  if (slot) updateSlot(dt);
-  updateShocks(dt);
-  updateSnowballs(dt);
+document.getElementById('b-perks').addEventListener('click', openPerks);
+document.getElementById('b-move').addEventListener('click', () => moveVillage());
+
+function metaState() { return { village, skills: { ...skills }, stats: { ...stats }, quest: { ...quest }, cyc: { night: cyc.night, card: cyc.card, offer: cyc.offer } }; }
+function loadMetaState(d) {
+  village = d.village || 1; movedIn = !!d.movedIn;
+  Object.assign(skills, d.skills || {}); Object.assign(stats, d.stats || {}); Object.assign(quest, d.quest || {}); Object.assign(cyc, d.cyc || {});
 }
 
 // ================= 白熊以外の敵 =================
@@ -2554,7 +2362,7 @@ function makeMonster(kind) {
 }
 function pickKind() {
   const r = Math.random(), d = done.size;
-  if (d >= 3 && r < 0.22) return 'wolf';
+  if (d >= 3 && r < (trait().id === 'wolf' ? 0.6 : 0.22)) return 'wolf';
   if (d >= 6 && r < 0.36) return 'walrus';
   if (d >= 10 && r < 0.5) return 'snowman';
   return 'bear';
@@ -2670,19 +2478,10 @@ TILE_DEFS.push(
   { name: '磁石（拾う範囲 2倍）', icon: '🧲', cur: 'money', cost: 350, x: -1.0, z: -4.6, needs: 10, always: true, apply: () => { player.magnet = 6; } },
   { name: 'コンベアの速さ 2倍', icon: '⚡', cur: 'money', cost: 800, x: -2.0, z: 2.6, needs: 22, always: true, apply: () => { beltSpeed = 4.4; } },
   { name: '金庫（売上を自動で集める）', icon: '🏦', cur: 'money', cost: 1200, x: 8.2, z: -3.6, needs: 22, always: true, apply: (i) => addVault(i) },
-  { name: '大砲（白熊をふっとばす）', icon: '💣', cur: 'money', cost: 1500, x: -8.4, z: 0.0, needs: 14, always: true, apply: (i) => addCannon(-8.4, 0.0, i) },
-  { name: 'ペンギン部隊', icon: '🐧', cur: 'money', cost: 900, x: -8.4, z: -6.0, needs: 14, always: true, apply: (i) => addPenguins(5, i) },
-  { name: 'UFO（白熊をさらう）', icon: '🛸', cur: 'money', cost: 2500, x: 1.6, z: -8.2, needs: 14, always: true, apply: (i) => addUfo(i) },
-  { name: 'ストーブ・レーザー', icon: '🔴', cur: 'money', cost: 2000, x: -1.6, z: -8.2, needs: 14, always: true, apply: (i) => addLaser(i) },
-  { name: 'ホームラン斧', icon: '⚾', cur: 'money', cost: 1200, x: 12.5, z: -8.4, needs: 14, always: true, apply: () => { homerun = true; } },
-  { name: 'スロットマシン', icon: '🎰', cur: 'money', cost: 500, x: -5.6, z: -8.7, needs: 14, always: true, apply: (i) => addSlot(-5.6, -8.7, i) },
-  { name: '巨大化キノコ', icon: '🍄', cur: 'money', cost: 3000, x: -8.4, z: 3.4, needs: 14, always: true, apply: () => { chaos.hasGiant = true; } },
-  { name: '大砲をもう1門', icon: '💣', cur: 'money', cost: 4000, x: 9.0, z: -8.4, needs: 29, always: true, apply: (i) => addCannon(9.0, -8.4, i) },
-  { name: 'ペンギン +5羽', icon: '🐧', cur: 'money', cost: 2000, x: -8.4, z: -6.0, needs: 30, always: true, apply: (i) => addPenguins(5, i) },
 );
 // 値段を全体的に安く（お金と木は半分、肉は7割）
 const PRICE_RATE = { money: 0.5, wood: 0.5, meat: 0.7 };
-for (const d of TILE_DEFS) d.cost = Math.max(5, Math.round(d.cost * PRICE_RATE[d.cur] / 5) * 5);
+for (const d of TILE_DEFS) d.cost = Math.max(5, Math.round(d.cost * PRICE_RATE[d.cur] * (1 - 0.06 * perk('cheap')) / 5) * 5);
 const OLD_TILE_COUNT = 15; // 保存データ v1 のときの数（無限マスの番号を付け替えるため）
 function needsMet(d) { return d.needs === undefined || (Array.isArray(d.needs) ? d.needs.every(n => done.has(n)) : done.has(d.needs)); }
 const ENDLESS = [
@@ -2905,7 +2704,7 @@ const joyEl = document.getElementById('joy'), knobEl = document.getElementById('
 const input = { active: false, id: null, ox: 0, oy: 0, x: 0, y: 0 };
 const JOY_R = 55;
 let hinted = false;
-function uiTarget(e) { return e.target.closest && e.target.closest('#gear, #menu'); }
+function uiTarget(e) { return e.target.closest && e.target.closest('#gear, #menu, #cards, #perks'); }
 window.addEventListener('pointerdown', (e) => {
   initAudio();
   if (uiTarget(e) || input.active) return;
@@ -2961,7 +2760,7 @@ function toast(msg) {
   clearTimeout(toastT); toastT = setTimeout(() => { el.style.opacity = 0; }, 2200);
 }
 const menu = document.getElementById('menu');
-document.getElementById('gear').addEventListener('click', () => { menu.style.display = 'flex'; });
+document.getElementById('gear').addEventListener('click', () => { updateMoveUI(); menu.style.display = 'flex'; });
 document.getElementById('b-close').addEventListener('click', () => { menu.style.display = 'none'; });
 const bSound = document.getElementById('b-sound');
 bSound.textContent = soundOn ? '音：オン' : '音：オフ';
@@ -2971,14 +2770,14 @@ bSound.addEventListener('click', () => {
 });
 const bStage = document.getElementById('b-stage');
 bStage.textContent = JUNGLE ? '🏔️ 雪原ステージへ' : '🌴 ジャングルステージへ';
-document.getElementById('b-stage-now').textContent = JUNGLE ? '今：ジャングル' : '今：雪原';
+document.getElementById('b-stage-now').textContent = (JUNGLE ? '今：ジャングル' : '今：雪原');
 bStage.addEventListener('click', () => {
   save();
   localStorage.setItem('shirokuma-stage', JUNGLE ? 'snow' : 'jungle');
   location.href = location.pathname;
 });
 document.getElementById('b-reset').addEventListener('click', () => {
-  if (confirm('最初からやり直しますか？（今の進み具合は消えます）')) {
+  if (confirm('このステージを最初からやり直しますか？（今の進み具合は消えます。⭐と受け継ぐ力は残ります）')) {
     resetting = true; localStorage.removeItem(SAVE_KEY); location.reload();
   }
 });
@@ -3009,7 +2808,7 @@ function updateArrow() {
 function save() {
   if (resetting) return;
   const data = {
-    v: 3, tc: TILE_DEFS.length, done: [...done], paid, S: { ...S },
+    ...metaState(), v: 3, tc: TILE_DEFS.length, done: [...done], paid, S: { ...S },
     hopper: hopper ? hopper.count + hopper.coming + (meatBelt ? meatBelt.count() : 0) : 0,
     grill: grill ? { raw: grill.raw + grill.reserved, cooked: grill.cooked + grill.coming } : null,
     mine: mine ? { cash: mine.cash, cart: mine.cart.count + mine.cart.coming } : null,
@@ -3023,7 +2822,16 @@ function load() {
   try { data = JSON.parse(localStorage.getItem(SAVE_KEY) || 'null'); } catch (e) { data = null; }
   if (!data) return false;
   const savedTc = data.tc || ((data.v || 1) < 2 ? OLD_TILE_COUNT : 21);
-  if (savedTc < TILE_DEFS.length) {
+  let refund = 0;
+  if (savedTc === 38) {
+    // 外した設備（旧 29〜37）は代金を返し、無限マスの番号を詰める
+    const COST = [750, 450, 1250, 1000, 600, 250, 1500, 2000, 1000];
+    const np = {};
+    for (const i of data.done) if (i >= 29 && i < 38) refund += COST[i - 29];
+    for (const [k, v] of Object.entries(data.paid || {})) { const i = +k; if (i >= 29 && i < 38) refund += v; else np[i >= 38 ? i - 9 : i] = v; }
+    data.done = data.done.filter(i => i < 29 || i >= 38).map(i => i >= 38 ? i - 9 : i);
+    data.paid = np;
+  } else if (savedTc < TILE_DEFS.length) {
     // マスが増えた分、無限マスの番号をずらす
     const shift = TILE_DEFS.length - savedTc;
     data.done = data.done.map(i => i >= savedTc ? i + shift : i);
@@ -3035,6 +2843,9 @@ function load() {
   for (const i of list) { done.add(i); tileDef(i).apply(true); }
   Object.assign(paid, data.paid || {});
   Object.assign(S, data.S || {});
+  S.money += refund;
+  if (refund) setTimeout(() => toast(`外した設備の代金 💵${refund} を返しました`), 1200);
+  loadMetaState(data);
   for (const [k, v] of Object.entries(data.shops || {})) if (shops[k]) {
     shops[k].stock = v.stock; shops[k].cash = v.cash; shops[k].syncStock(); shops[k].syncCash();
   }
@@ -3078,7 +2889,7 @@ function updatePlayer(dt) {
   // 自動攻撃
   player.cd -= dt;
   if (player.cd <= 0) {
-    const range = player.weapon === 'gun' ? 6 : 1.9 * giantK;
+    const range = (player.weapon === 'gun' ? 6 : 1.9) * rangeK();
     attackTargetsTmp.length = 0;
     let nearest = null, nd = 1e9;
     for (const b of bears) if (b.alive) {
@@ -3088,14 +2899,14 @@ function updatePlayer(dt) {
     }
     if (attackTargetsTmp.length) {
       if (player.weapon === 'gun') {
-        player.cd = 0.3 * atkMul; player.p.swing = 0.12;
+        player.cd = 0.3 * atkMul(); player.p.swing = 0.12;
         const tgt = attackTargetsTmp.sort((a, b) =>
           Math.hypot(a.g.position.x - pos.x, a.g.position.z - pos.z) - Math.hypot(b.g.position.x - pos.x, b.g.position.z - pos.z))[0];
         faceTo(player.g, tgt.g.position.x - pos.x, tgt.g.position.z - pos.z, 1, 1);
-        shoot(new THREE.Vector3(pos.x, 1.1, pos.z), tgt, 1);
-        if (attackTargetsTmp[1]) shoot(new THREE.Vector3(pos.x, 1.1, pos.z), attackTargetsTmp[1], 1);
+        shoot(new THREE.Vector3(pos.x, 1.1, pos.z), tgt, dmgP());
+        if (attackTargetsTmp[1]) shoot(new THREE.Vector3(pos.x, 1.1, pos.z), attackTargetsTmp[1], dmgP());
       } else {
-        player.cd = 0.42 * atkMul; player.p.swing = player.p.swingDur = 0.36;
+        player.cd = 0.42 * atkMul(); player.p.swing = player.p.swingDur = 0.36;
         if (mag <= 0.08 && nearest) faceTo(player.g, nearest.g.position.x - pos.x, nearest.g.position.z - pos.z, 1, 1);
         // 振り抜いた瞬間に当たる（斧は周りをまとめて）
         player.strike = { t: 0.14, bears: attackTargetsTmp.slice() };
@@ -3123,7 +2934,7 @@ function updatePlayer(dt) {
     if (player.strike.t <= 0) {
       const st = player.strike; player.strike = null;
       let any = false;
-      if (st.bears) for (const b of st.bears) if (b.alive && Math.hypot(b.g.position.x - pos.x, b.g.position.z - pos.z) < 2.6 * giantK + (b.boss ? 1.4 : 0)) { hitBear(b, dmgP, pos.x, pos.z, homerun ? { launch: 1.3 } : null); any = true; }
+      if (st.bears) for (const b of st.bears) if (b.alive && Math.hypot(b.g.position.x - pos.x, b.g.position.z - pos.z) < 2.6 * rangeK() + (b.boss ? 1.4 : 0)) { hitBear(b, dmgP(), pos.x, pos.z); any = true; }
       if (st.tree) { hitTree(st.tree, 1, true); burst(st.tree.g.position.x, 1.0, st.tree.g.position.z, 5, 0xc8955a); any = true; }
       if (st.ore) { hitOre(st.ore, 1, true); burst(st.ore.g.position.x, 1.0, st.ore.g.position.z, 5, 0xbfc6cf); any = true; }
       if (any) { hitStop = 0.05; shake = Math.max(shake, 0.06); }
@@ -3137,7 +2948,7 @@ function updatePlayer(dt) {
     const isCash = it.type === 'cash';
     if (!isCash && carried() >= player.cap) continue;
     const d = Math.hypot(it.m.position.x - pos.x, it.m.position.z - pos.z);
-    if (d > player.magnet * giantK + (isCash ? 3 : 0) || it.age < 0.3) continue; // 少し宙に浮いてから吸い寄せられる
+    if (d > player.magnet * rangeK() + (isCash ? 3 : 0) || it.age < 0.3) continue; // 少し宙に浮いてから吸い寄せられる
     picks++;
     const type = it.type;
     const from = it.m.position.clone();
@@ -3179,6 +2990,9 @@ function init() {
   if (!loaded) toast('白熊を倒して肉を集めよう！');
   else { hinted = true; hintEl.style.display = 'none'; }
   if (DEBUG) { S.money += 2000; S.meat += 30; S.wood += 150; }
+  applySkills(); updateDayUI(); startQuest(true);
+  if (cyc.card) openCards();
+  else if (movedIn) openPerks();
   syncPlayer();
   refreshTiles(false);
   // 最初から画面に群れが見えるように、北と東の近くに置く
@@ -3198,6 +3012,7 @@ let last = performance.now();
 function frame(now) {
   const rdt = Math.min(0.05, (now - last) / 1000);
   last = now;
+  if (paused) { renderer.render(scene, camera); requestAnimationFrame(frame); return; } // 選んでいる間は止まる
   // ヒットストップ：当たった瞬間だけ時間をほぼ止める
   const dt = hitStop > 0 ? rdt * 0.12 : rdt;
   if (hitStop > 0) hitStop -= rdt;
@@ -3208,7 +3023,7 @@ function frame(now) {
   updateTowers(dt);
   updateBullets(dt);
   updateTrees(dt);
-  updateWorkers(dt);
+  updateWorkers(dt * (1 + 0.15 * sk('crew') + 0.1 * perk('crew')));
   for (const s of Object.values(shops)) s.update(dt);
   if (grill) grill.update(dt);
   if (mine) mine.update(dt);
@@ -3216,7 +3031,9 @@ function frame(now) {
   updateBelts(dt);
   if (vault) vault.update(dt);
   updateSpin(dt);
-  updateChaos(dt);
+  updateShocks(dt);
+  updateSnowballs(dt);
+  updateQuest(dt);
   updateTiles(dt);
   updateGround(dt);
   updateFlyers(dt);
@@ -3254,4 +3071,4 @@ function frame(now) {
 requestAnimationFrame(frame);
 
 // テスト用（自動確認スクリプトから使う）
-window.__game = { scene, THREE, renderer, camera, ENDLESS_SPOTS, tileDef, chaos, startFever, spawnGolden, startStampede, startGiant, explode, cannons, penguins, get ufo() { return ufo; }, get slot() { return slot; }, get laser() { return laser; }, get hopper() { return hopper; }, get vault() { return vault; }, belts,  fenceHp, fenceBroken,  get grill() { return grill; }, get mine() { return mine; }, spawnBear, herds, startRaid, stoveState, S, player, bears, done, tiles, shops, workers, completeTile, tileVisible, groundItems };
+window.__game = { scene, THREE, renderer, camera, ENDLESS_SPOTS, tileDef, cyc, skills, stats, quest, META, startNight, endNight, openCards, openPerks, moveVillage, canMove, saleMul, save, get village() { return village; }, get paused() { return paused; }, get hopper() { return hopper; }, get vault() { return vault; }, belts, fenceHp, fenceBroken, get grill() { return grill; }, get mine() { return mine; }, spawnBear, hitBear, herds, startRaid, stoveState, S, player, bears, done, tiles, shops, workers, completeTile, tileVisible, groundItems };
