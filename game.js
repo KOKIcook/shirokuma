@@ -410,10 +410,21 @@ const ITEM = {
   cooked: { geo: new THREE.BoxGeometry(0.56, 0.2, 0.42), color: 0x8a4a22, h: 0.205 },
   gold: { geo: new THREE.BoxGeometry(0.5, 0.22, 0.3), color: 0xffc83a, h: 0.225 },
 };
+// お金の山が貯まったときの姿（お札 → 金の延べ棒 → ダイヤ → 虹の結晶）
+const shiny = (color, emissive) => new THREE.MeshPhongMaterial({ color, emissive, shininess: 90, specular: 0xffffff, flatShading: true });
+ITEM.ingot = { geo: new THREE.CylinderGeometry(0.17, 0.25, 0.18, 4).rotateY(Math.PI / 4).scale(1.6, 1, 0.92), mat: shiny(0xffc21f, 0x7a4a00), h: 0.19 };
+ITEM.gem = { geo: new THREE.CylinderGeometry(0.14, 0.24, 0.12, 8).translate(0, 0.15, 0), mat: shiny(0x7fe6ff, 0x1a6a90), h: 0.36 };
+{ // ダイヤの形：上の台形＋下のとがり
+  const top = ITEM.gem.geo.toNonIndexed(), bot = new THREE.CylinderGeometry(0.24, 0, 0.26, 8).translate(0, -0.04, 0).toNonIndexed();
+  const g = new THREE.BufferGeometry();
+  for (const k of ['position', 'normal']) g.setAttribute(k, new THREE.BufferAttribute(new Float32Array([...top.attributes[k].array, ...bot.attributes[k].array]), 3));
+  ITEM.gem.geo = g.translate(0, 0.12, 0);
+}
+ITEM.crystal = { geo: new THREE.IcosahedronGeometry(0.34, 0).scale(0.85, 1.15, 0.85).translate(0, 0.33, 0), mat: shiny(0xff7ad9, 0x7a1a6a), h: 0.72 };
 const ICON_ITEM = { meat: '🥩', wood: '🪵', cooked: '🍖', gold: '🪙' };
-const pools = { meat: [], wood: [], cash: [], cooked: [], gold: [] };
+const pools = { meat: [], wood: [], cash: [], cooked: [], gold: [], ingot: [], gem: [], crystal: [] };
 function takeItemMesh(t) {
-  const m = pools[t].pop() || new THREE.Mesh(ITEM[t].geo, mat(ITEM[t].color));
+  const m = pools[t].pop() || new THREE.Mesh(ITEM[t].geo, ITEM[t].mat || mat(ITEM[t].color));
   m.rotation.set(0, 0, 0); m.scale.set(1, 1, 1); m.visible = true;
   scene.add(m);
   return m;
@@ -868,11 +879,23 @@ function makeTree(x, z) {
   trees.push(t);
   return t;
 }
+let treeGrow = 1, forestBig = false;
+// 森を広げる：敷地を東へ伸ばして木を18本足す
+function growForest(instant) {
+  forestBig = true;
+  zone.maxX = 30;
+  updateBaseGround(); rebuildFence(); pushBearsOut(); hideDecorInZone();
+  addTower(30, -10, instant);
+  for (let gx = 0; gx < 3; gx++) for (let gz = 0; gz < 6; gz++) {
+    const t = makeTree(24.4 + gx * 1.9, -7.2 + gz * 2 + (gx % 2) * 0.6);
+    if (!instant) pop(t.g);
+  }
+}
 function hitTree(t, dmg, byPlayer) {
   if (!t.alive) return 0;
   t.hp -= dmg; t.shakeT = 0.2; sfx('hit');
   if (t.hp <= 0) {
-    t.alive = false; t.top.visible = false; t.stump.visible = true; t.regrow = trait().id === 'forest' ? 4 : 9; stats.wood += 3;
+    t.alive = false; t.top.visible = false; t.stump.visible = true; t.regrow = (trait().id === 'forest' ? 4 : 9) / treeGrow; stats.wood += 3;
     if (byPlayer) {
       for (let i = 0; i < 3; i++) {
         const a = Math.random() * Math.PI * 2;
@@ -1126,6 +1149,62 @@ function zoneMarker(icon, color = 'rgba(255,255,255,0.9)') {
   return m;
 }
 const shops = {};
+// お金の山：金額によらず約0.6秒で一気に吸い込む。山は残りに合わせて減って見える
+const CASH_SEC = 0.6;
+// from 円たまったら、その姿に換算して積み直す（unit = 1個の値打ち、cols×rows = 1段の並び）
+const CASH_TIERS = [
+  { type: 'cash', from: 0, unit: 3, max: 100, cols: 2, rows: 2, dx: 0.62, dz: 0.38 },
+  { type: 'ingot', from: 300, unit: 50, max: 60, cols: 2, rows: 3, dx: 0.66, dz: 0.4, name: '🟨 お札が金の延べ棒になった！（1本 💵50）' },
+  { type: 'gem', from: 3000, unit: 500, max: 60, cols: 3, rows: 3, dx: 0.5, dz: 0.5, name: '💎 金の延べ棒がダイヤになった！（1個 💵500）' },
+  { type: 'crystal', from: 30000, unit: 5000, max: 20, cols: 2, rows: 2, dx: 0.68, dz: 0.68, name: '🔮 ダイヤが虹の結晶になった！（1個 💵5000）' },
+];
+function cashTier(cash) { let k = 0; while (k + 1 < CASH_TIERS.length && cash >= CASH_TIERS[k + 1].from) k++; return k; }
+function cashPile(s) {
+  const t = CASH_TIERS[s.tier || 0], n = Math.min(t.max, Math.ceil(s.cash / t.unit));
+  return s.takeRate ? Math.min(n, Math.ceil(s.takeN * Math.min(1, s.cash / s.takeCash))) : n;
+}
+function cashSpotOf(s, i, out = new THREE.Vector3()) {
+  const t = CASH_TIERS[s.tier || 0], per = t.cols * t.rows, r = i % per;
+  return out.set(s.cashPos.x + (r % t.cols - (t.cols - 1) / 2) * t.dx, 0.06 + Math.floor(i / per) * ITEM[t.type].h, s.cashPos.z + (Math.floor(r / t.cols) - (t.rows - 1) / 2) * t.dz);
+}
+const toldTier = new Set();
+function syncCashPile(s) {
+  // 拾っている間は姿を変えない（ダイヤが途中で延べ棒に戻って増えて見えるのを防ぐ）
+  const k = s.takeRate ? s.tier : cashTier(s.cash), t = CASH_TIERS[k], up = s.tier !== undefined && k > s.tier;
+  if (k !== s.tier) {
+    while (s.cashMeshes.length) giveItemMesh(CASH_TIERS[s.tier].type, s.cashMeshes.pop());
+    s.tier = k;
+  }
+  const n = cashPile(s);
+  while (s.cashMeshes.length < n) {
+    const m = takeItemMesh(t.type);
+    cashSpotOf(s, s.cashMeshes.length, m.position);
+    s.cashMeshes.push(m);
+    if (up) pop(m, 0.35);
+  }
+  while (s.cashMeshes.length > n) giveItemMesh(t.type, s.cashMeshes.pop());
+  if (up) {
+    puff(s.cashPos.x, s.cashPos.z, 1, 6); sfx('sell');
+    if (!toldTier.has(k)) { toldTier.add(k); toast(t.name); }
+  }
+}
+function shineCash() { ITEM.crystal.mat.color.setHSL((clock * 0.12) % 1, 0.75, 0.68); ITEM.crystal.mat.emissive.setHSL((clock * 0.12) % 1, 0.8, 0.22); }
+function collectCash(s, dt) {
+  const pp = player.g.position;
+  if (s.cash <= 0 || Math.hypot(pp.x - s.cashPos.x, pp.z - s.cashPos.z) > 2 * rangeK()) { if (s.takeRate) { s.takeRate = 0; s.syncCash(); } s.cashT = 0; return; }
+  const rate = Math.max(60, s.cash / CASH_SEC);
+  if (!s.takeRate || rate > s.takeRate) { s.takeRate = 0; s.takeN = cashPile(s); s.takeCash = s.cash; s.takeRate = rate; }
+  s.cashT -= dt;
+  while (s.cashT <= 0 && s.cash > 0) {
+    s.cashT += 0.03;
+    const chunk = Math.min(s.cash, Math.ceil(s.takeRate * 0.03)), before = s.cashMeshes.length;
+    s.cash -= chunk; s.syncCash();
+    // 減った分の束がまとめて飛ぶ（最大4つ）。金額は最初の1つに載せる
+    const n = Math.max(1, Math.min(4, before - s.cashMeshes.length)), type = CASH_TIERS[s.tier].type;
+    for (let k = 0; k < n; k++) fly(type, s.cashSpot(s.cashMeshes.length + k), (o) => player.stack.topWorld('cash', o), 0.2 + k * 0.03,
+      k ? null : () => { S.money += chunk; syncPlayer(); sfx('coin'); }, 1.0 + k * 0.3);
+  }
+}
 // 売り場の列：全部の売り場に同時に効く（1〜3列）
 let shopLanes = 1;
 const LANE_GAP = 1.15, LANE_MAX = [11, 11, 8, 6];
@@ -1181,19 +1260,8 @@ class Shop {
     }
     while (this.stockMeshes.length > n) scene.remove(this.stockMeshes.pop());
   }
-  cashSpot(i, out = new THREE.Vector3()) {
-    const layer = Math.floor(i / 4), r = i % 4;
-    return out.set(this.cashPos.x + (r % 2 - 0.5) * 0.62, 0.06 + layer * ITEM.cash.h, this.cashPos.z + (Math.floor(r / 2) - 0.5) * 0.38);
-  }
-  syncCash() {
-    const n = Math.min(Math.ceil(this.cash / 3), 80);
-    while (this.cashMeshes.length < n) {
-      const m = new THREE.Mesh(ITEM.cash.geo, mat(ITEM.cash.color));
-      this.cashSpot(this.cashMeshes.length, m.position);
-      scene.add(m); this.cashMeshes.push(m);
-    }
-    while (this.cashMeshes.length > n) scene.remove(this.cashMeshes.pop());
-  }
+  cashSpot(i, out) { return cashSpotOf(this, i, out); }
+  syncCash() { syncCashPile(this); }
   // 閉店：台と列をなくし、残りの品とお金は焼き台・焼き肉屋へ移す（焼き肉屋ができたら生肉は売らない）
   close() {
     if (this.closed) return;
@@ -1268,7 +1336,7 @@ class Shop {
         for (let k = 0; k < pieces; k++) {
           const share = Math.floor(pay / pieces) + (k < pay % pieces ? 1 : 0);
           const from = new THREE.Vector3(c.p.g.position.x, 1.2, c.p.g.position.z);
-          setTimeout(() => fly('cash', from, (o) => this.cashSpot(Math.min(this.cashMeshes.length, 79), o), 0.3,
+          setTimeout(() => fly('cash', from, (o) => this.cashSpot(this.cashMeshes.length, o), 0.3,
             () => { this.cash += share; this.syncCash(); sfx('coin'); }, 1.6), k * 60);
         }
         sfx('sell');
@@ -1301,16 +1369,7 @@ class Shop {
         sfx('pay');
       }
     } else this.dropT = 0;
-    if (Math.hypot(pp.x - this.cashPos.x, pp.z - this.cashPos.z) < 1.35 && this.cash > 0) {
-      this.cashT -= dt;
-      while (this.cashT <= 0 && this.cash > 0) {
-        this.cashT += 0.03;
-        const chunk = Math.max(1, Math.ceil(this.cash / 18));
-        this.cash -= chunk; this.syncCash();
-        const from = this.cashSpot(this.cashMeshes.length);
-        fly('cash', from, (o) => player.stack.topWorld('cash', o), 0.22, () => { S.money += chunk; syncPlayer(); sfx('coin'); }, 1.0);
-      }
-    } else this.cashT = 0;
+    collectCash(this, dt);
   }
 }
 
@@ -1421,7 +1480,7 @@ function updateWorkers(dt) {
     } else if (w.kind === 'lumberjack') {
       const shop = shops.wood;
       const dest = shop ? shop.drop : woodPile;
-      if (w.carry.wood >= 9 || (w.delivering && w.carry.wood > 0)) {
+      if (w.carry.wood >= (forestBig ? 18 : 9) || (w.delivering && w.carry.wood > 0)) {
         w.delivering = true;
         const left = walkTo(w.g, dest.x + 0.5, dest.z, 4, dt, 0.1);
         speed = left > 0.1 ? 4 : 0;
@@ -1688,15 +1747,8 @@ class Mine {
     const c = this.cart; c.coming++; c.idle = 0;
     fly('gold', from, (o) => this.cartTop(o), 0.22, () => { c.coming--; c.count++; this.placeCart(); sfx('pop'); }, 1.2);
   }
-  cashSpot(i, out = new THREE.Vector3()) {
-    const layer = Math.floor(i / 4), r = i % 4;
-    return out.set(this.cashPos.x + (r % 2 - 0.5) * 0.62, 0.06 + layer * ITEM.cash.h, this.cashPos.z + (Math.floor(r / 2) - 0.5) * 0.38);
-  }
-  syncCash() {
-    const n = Math.min(Math.ceil(this.cash / 3), 80);
-    while (this.cashMeshes.length < n) { const m = new THREE.Mesh(ITEM.cash.geo, mat(ITEM.cash.color)); this.cashSpot(this.cashMeshes.length, m.position); scene.add(m); this.cashMeshes.push(m); }
-    while (this.cashMeshes.length > n) scene.remove(this.cashMeshes.pop());
-  }
+  cashSpot(i, out) { return cashSpotOf(this, i, out); }
+  syncCash() { syncCashPile(this); }
   update(dt) {
     for (const o of this.ores) {
       if (o.shakeT > 0) { o.shakeT -= dt; o.top.position.x = Math.sin(o.shakeT * 70) * 0.06; }
@@ -1712,7 +1764,7 @@ class Mine {
         for (let k = 0; k < pieces; k++) {
           const share = Math.floor(pay / pieces) + (k < pay % pieces ? 1 : 0);
           const from = c.g.position.clone(); from.y = 1;
-          setTimeout(() => fly('cash', from, (o) => this.cashSpot(Math.min(this.cashMeshes.length, 79), o), 0.35,
+          setTimeout(() => fly('cash', from, (o) => this.cashSpot(this.cashMeshes.length, o), 0.35,
             () => { this.cash += share; this.syncCash(); sfx('coin'); }, 1.6), k * 70);
         }
         c.count = 0; c.state = 'back'; sfx('sell');
@@ -1731,15 +1783,7 @@ class Mine {
         S.gold--; syncPlayer(); this.loadFrom(from); sfx('pay');
       }
     } else this.loadT = 0;
-    if (Math.hypot(pp.x - this.cashPos.x, pp.z - this.cashPos.z) < 1.35 && this.cash > 0) {
-      this.cashT -= dt;
-      while (this.cashT <= 0 && this.cash > 0) {
-        this.cashT += 0.03;
-        const chunk = Math.max(1, Math.ceil(this.cash / 18));
-        this.cash -= chunk; this.syncCash();
-        fly('cash', this.cashSpot(this.cashMeshes.length), (o) => player.stack.topWorld('cash', o), 0.22, () => { S.money += chunk; syncPlayer(); sfx('coin'); }, 1.0);
-      }
-    } else this.cashT = 0;
+    collectCash(this, dt);
   }
 }
 function openMine(instant) {
@@ -2175,7 +2219,7 @@ function updateDayUI() {
 const QUESTS = [
   ['kill', 10, 30], ['build', 5, 50], ['night', 1, 100], ['wolf', 6, 80], ['build', 10, 150], ['kill', 80, 150], ['night', 3, 250],
   ['sold', 500, 200], ['wood', 60, 200], ['boss', 1, 400], ['build', 15, 400], ['night', 5, 500], ['sold', 2000, 600], ['gold', 20, 600],
-  ['build', 22, 800], ['night', 8, 900], ['boss', 1, 900], ['build', 30, 1500], ['night', 10, 2000],
+  ['build', 22, 800], ['night', 8, 900], ['boss', 1, 900], ['build', 32, 1500], ['night', 10, 2000],
 ];
 const LOOP_QUESTS = [['kill', 300, 1000], ['sold', 5000, 1200], ['nights', 2, 1500], ['wood', 150, 1000], ['gold', 50, 1200], ['boss', 1, 1500]];
 const Q_TEXT = {
@@ -2218,7 +2262,7 @@ function updateQuest() {
 }
 
 // ---- 引っ越し：村を手放し、⭐で力を受け継ぐ ----
-const MOVE_NIGHT = 10, MOVE_BUILD = 30;
+const MOVE_NIGHT = 10, MOVE_BUILD = 32;
 const PERKS = {
   start: ['💵', '開始資金', '引っ越した村で +💵150', 5],
   cheap: ['🏷️', '値切り上手', '設備の値段 -6%', 5],
@@ -2493,6 +2537,8 @@ TILE_DEFS.push(
   { name: 'コンベアの速さ 2倍', icon: '⚡', cur: 'money', cost: 800, x: -2.0, z: 2.6, needs: 22, always: true, apply: () => { beltSpeed = 4.4; } },
   { name: '売り場を全部2列に', icon: '🧍🧍', cur: 'money', cost: 400, x: 8.2, z: -3.6, needs: 10, always: true, apply: () => setLanes(2) },
   { name: '売り場を全部3列に', icon: '👨‍👩‍👦', cur: 'money', cost: 1200, x: 8.2, z: -3.6, needs: 28, always: true, apply: () => setLanes(3) },
+  { name: '森を広げる（木 +18本・木こり +2人）', icon: '🌲', cur: 'money', cost: 800, x: 20, z: 3, needs: 14, always: true, apply: (i) => { growForest(i); addWorker('lumberjack', i); addWorker('lumberjack', i); } },
+  { name: '木の育つ速さ 2倍', icon: '🌱', cur: 'money', cost: 1000, x: 20, z: 3, needs: 30, always: true, apply: () => { treeGrow = 2; } },
 );
 // 値段を全体的に安く（お金と木は半分、肉は7割）
 const PRICE_RATE = { money: 0.5, wood: 0.5, meat: 0.7 };
@@ -3047,6 +3093,7 @@ function frame(now) {
   updateBelts(dt);
   updateSpin(dt);
   updateShocks(dt);
+  shineCash();
   updateSnowballs(dt);
   updateQuest(dt);
   updateTiles(dt);
@@ -3086,4 +3133,4 @@ function frame(now) {
 requestAnimationFrame(frame);
 
 // テスト用（自動確認スクリプトから使う）
-window.__game = { scene, THREE, renderer, camera, ENDLESS_SPOTS, tileDef, cyc, skills, stats, quest, META, startNight, endNight, openCards, openPerks, moveVillage, canMove, saleMul, save, get village() { return village; }, get paused() { return paused; }, get hopper() { return hopper; }, belts, fenceHp, fenceBroken, get grill() { return grill; }, get mine() { return mine; }, spawnBear, hitBear, herds, startRaid, stoveState, S, player, bears, done, tiles, shops, workers, completeTile, tileVisible, groundItems };
+window.__game = { scene, THREE, renderer, camera, ENDLESS_SPOTS, tileDef, cyc, skills, stats, quest, META, startNight, endNight, openCards, openPerks, moveVillage, canMove, saleMul, save, get village() { return village; }, get paused() { return paused; }, get hopper() { return hopper; }, belts, fenceHp, fenceBroken, get grill() { return grill; }, get mine() { return mine; }, trees, zone, spawnBear, hitBear, herds, startRaid, stoveState, S, player, bears, done, tiles, shops, workers, completeTile, tileVisible, groundItems };
