@@ -421,8 +421,15 @@ ITEM.gem = { geo: new THREE.CylinderGeometry(0.14, 0.24, 0.12, 8).translate(0, 0
   ITEM.gem.geo = g.translate(0, 0.12, 0);
 }
 ITEM.crystal = { geo: new THREE.IcosahedronGeometry(0.34, 0).scale(0.85, 1.15, 0.85).translate(0, 0.33, 0), mat: shiny(0xff7ad9, 0x7a1a6a), h: 0.72 };
+{ // 王冠：輪＋5つのとがり
+  const parts = [new THREE.CylinderGeometry(0.34, 0.3, 0.2, 10).translate(0, 0.1, 0)];
+  for (let k = 0; k < 5; k++) { const a = k / 5 * Math.PI * 2; parts.push(new THREE.ConeGeometry(0.11, 0.28, 5).translate(Math.cos(a) * 0.25, 0.32, Math.sin(a) * 0.25)); }
+  const ps = parts.map(p => p.toNonIndexed()), g = new THREE.BufferGeometry();
+  for (const k of ['position', 'normal']) g.setAttribute(k, new THREE.BufferAttribute(new Float32Array(ps.flatMap(p => [...p.attributes[k].array])), 3));
+  ITEM.crown = { geo: g, mat: shiny(0xffd23a, 0x8a4a00), h: 0.42 };
+}
 const ICON_ITEM = { meat: '🥩', wood: '🪵', cooked: '🍖', gold: '🪙' };
-const pools = { meat: [], wood: [], cash: [], cooked: [], gold: [], ingot: [], gem: [], crystal: [] };
+const pools = { meat: [], wood: [], cash: [], cooked: [], gold: [], ingot: [], gem: [], crystal: [], crown: [] };
 function takeItemMesh(t) {
   const m = pools[t].pop() || new THREE.Mesh(ITEM[t].geo, ITEM[t].mat || mat(ITEM[t].color));
   m.rotation.set(0, 0, 0); m.scale.set(1, 1, 1); m.visible = true;
@@ -1156,7 +1163,8 @@ const CASH_TIERS = [
   { type: 'cash', from: 0, unit: 3, max: 100, cols: 2, rows: 2, dx: 0.62, dz: 0.38 },
   { type: 'ingot', from: 300, unit: 50, max: 60, cols: 2, rows: 3, dx: 0.66, dz: 0.4, name: '🟨 お札が金の延べ棒になった！（1本 💵50）' },
   { type: 'gem', from: 3000, unit: 500, max: 60, cols: 3, rows: 3, dx: 0.5, dz: 0.5, name: '💎 金の延べ棒がダイヤになった！（1個 💵500）' },
-  { type: 'crystal', from: 30000, unit: 5000, max: 20, cols: 2, rows: 2, dx: 0.68, dz: 0.68, name: '🔮 ダイヤが虹の結晶になった！（1個 💵5000）' },
+  { type: 'crystal', from: 30000, unit: 5000, max: 24, cols: 2, rows: 2, dx: 0.68, dz: 0.68, name: '🔮 ダイヤが虹の結晶になった！（1個 💵5000）' },
+  { type: 'crown', from: 300000, unit: 50000, max: 24, cols: 2, rows: 2, dx: 0.74, dz: 0.74, name: '👑 虹の結晶が王冠になった！（1個 💵5万）' },
 ];
 function cashTier(cash) { let k = 0; while (k + 1 < CASH_TIERS.length && cash >= CASH_TIERS[k + 1].from) k++; return k; }
 function cashPile(s) {
@@ -1395,8 +1403,9 @@ function addWorker(kind, instant) {
   if (!instant) pop(p.g);
   workers.push(w);
 }
-function updateWorkers(dt) {
+function updateWorkers(dtAll) {
   for (const w of workers) {
+    const dt = dtAll * Math.min(3, 1 + 0.2 * (craft[w.kind] || 0));
     const pos = w.g.position;
     let speed = 0;
     if (w.kind === 'cashier') { faceTo(w.g, 1, 0.3, dt); animPerson(w.p, 0, dt); continue; }
@@ -1461,10 +1470,11 @@ function updateWorkers(dt) {
       if (!w.target || !w.target.alive) {
         let best = null, bd = 1e9;
         for (const b of bears) if (b.alive) {
-          const d = Math.hypot(b.g.position.x - pos.x, b.g.position.z - pos.z);
+          // 他の狩人が狙っている敵は後回し（みんなで同じ1頭に群がらない）
+          const d = Math.hypot(b.g.position.x - pos.x, b.g.position.z - pos.z) + (b.hunter && b.hunter !== w && b.hunter.target === b ? 12 : 0);
           if (d < bd) { bd = d; best = b; }
         }
-        w.target = best;
+        w.target = best; if (best) best.hunter = w;
       }
       if (w.target) {
         const bp = w.target.g.position;
@@ -1760,13 +1770,14 @@ class Mine {
     } else if (c.state === 'go') {
       c.s = Math.min(this.L, c.s + dt * 5);
       if (c.s >= this.L) {
-        const pay = c.count * 15, pieces = Math.min(c.count, 6);
+        const pay = Math.round(c.count * 15 * saleMul('gold')), pieces = Math.min(c.count, 6);
         for (let k = 0; k < pieces; k++) {
           const share = Math.floor(pay / pieces) + (k < pay % pieces ? 1 : 0);
           const from = c.g.position.clone(); from.y = 1;
           setTimeout(() => fly('cash', from, (o) => this.cashSpot(this.cashMeshes.length, o), 0.35,
             () => { this.cash += share; this.syncCash(); sfx('coin'); }, 1.6), k * 70);
         }
+        stats.sold += pay;
         c.count = 0; c.state = 'back'; sfx('sell');
       }
     } else if (c.state === 'back') {
@@ -2111,8 +2122,8 @@ function atkMul() { return Math.pow(0.85, sk('rate')); }
 function rangeK() { return 1 + 0.15 * sk('range'); }
 function saleMul(item) {
   const t = trait().id;
-  return (1 + 0.12 * sk('sale') + 0.1 * perk('sale')) * (1 + 0.2 * (village - 1)) *
-    (t === 'wolf' && item !== 'wood' ? 1.3 : 1) * (t === 'forest' && item === 'wood' ? 2 : 1);
+  return Math.pow(PRICE_UP, priceLv) * (1 + 0.12 * sk('sale') + 0.1 * perk('sale')) * (1 + 0.2 * (village - 1)) *
+    (t === 'wolf' && item !== 'wood' && item !== 'gold' ? 1.3 : 1) * (t === 'forest' && item === 'wood' ? 2 : 1);
 }
 function applySkills() {
   player.speed = 5.2 * (1 + 0.1 * sk('foot'));
@@ -2172,9 +2183,9 @@ function endNight(win) {
   cyc.phase = 'day'; cyc.t = 0; cyc.scout = false;
   if (!win) { banner('🌅 守りきれなかった… 今夜もう一度'); return; }
   cyc.night++;
-  const gain = 50 + 30 * cyc.night;
+  const gain = Math.round((50 + 30 * cyc.night) * saleMul('gold'));
   S.money += gain; syncPlayer();
-  toast(`🌅 朝が来た！ ごほうび 💵${gain}`);
+  toast(`🌅 朝が来た！ ごほうび 💵${fmt(gain)}`);
   openCards(); save();
 }
 function updateCycle(dt) {
@@ -2223,14 +2234,14 @@ const QUESTS = [
 ];
 const LOOP_QUESTS = [['kill', 300, 1000], ['sold', 5000, 1200], ['nights', 2, 1500], ['wood', 150, 1000], ['gold', 50, 1200], ['boss', 1, 1500]];
 const Q_TEXT = {
-  kill: n => `敵を${n}頭倒す`, wolf: n => `オオカミを${n}匹倒す`, boss: n => `ボスを${n}頭倒す`, sold: n => `売上 💵${n}`, wood: n => `木材を${n}本切る`,
+  kill: n => `敵を${n}頭倒す`, wolf: n => `オオカミを${n}匹倒す`, boss: n => `ボスを${n}頭倒す`, sold: n => `売上 💵${fmt(n)}`, wood: n => `木材を${n}本切る`,
   gold: n => `金を${n}個掘る`, build: n => `設備を${n}個つくる`, night: n => `${n}回目の夜を越える`, nights: n => `夜をあと${n}回越える`,
 };
-const quest = { i: 0, base: null };
+const quest = { i: 0, base: null, mul: 1 }; // mul = 始めた時点の売値の倍率（売上の目標とごほうびに掛ける）
 function questDef() {
   if (quest.i < QUESTS.length) { const [type, n, reward] = QUESTS[quest.i]; return { type, n, reward }; }
   const k = quest.i - QUESTS.length, [type, n, reward] = LOOP_QUESTS[k % LOOP_QUESTS.length], m = 1 + 0.4 * Math.floor(k / LOOP_QUESTS.length);
-  return { type, n: type === 'boss' || type === 'nights' ? n : Math.round(n * m), reward: Math.round(reward * m) };
+  return { type, n: type === 'boss' || type === 'nights' ? n : Math.round(n * m * (type === 'sold' ? quest.mul : 1)), reward: Math.round(reward * m * quest.mul) };
 }
 function questValue(type) { return type === 'build' ? done.size : type === 'night' || type === 'nights' ? cyc.night : stats[type]; }
 function startQuest(resume) {
@@ -2241,7 +2252,7 @@ function startQuest(resume) {
     if (!locked && !already) break;
     quest.i++; quest.base = null;
   }
-  if (!resume || quest.base === null) { const d = questDef(); quest.base = d.type === 'build' || d.type === 'night' ? 0 : questValue(d.type); }
+  if (!resume || quest.base === null) { quest.mul = Math.pow(PRICE_UP, priceLv); const d = questDef(); quest.base = d.type === 'build' || d.type === 'night' ? 0 : questValue(d.type); }
   questShown = '';
 }
 const questEl = document.getElementById('quest'), questTx = questEl.querySelector('span'), questRw = questEl.querySelector('small'), questBar = questEl.querySelector('i');
@@ -2250,14 +2261,14 @@ function updateQuest() {
   const d = questDef(), v = Math.max(0, questValue(d.type) - quest.base);
   if (v >= d.n) {
     S.money += d.reward; syncPlayer(); sfx('build');
-    toast(`🎯 目標達成！ 💵${d.reward}`);
+    toast(`🎯 目標達成！ 💵${fmt(d.reward)}`);
     quest.i++; startQuest(false); save();
     return;
   }
   const key = quest.i + ':' + v;
   if (key === questShown) return;
   questShown = key;
-  questTx.textContent = '🎯 ' + T(Q_TEXT[d.type](d.n)); questRw.textContent = `${v}/${d.n}`;
+  questTx.textContent = '🎯 ' + T(Q_TEXT[d.type](d.n)); questRw.textContent = `${fmt(v)}/${fmt(d.n)}`;
   questBar.style.width = 100 * v / d.n + '%';
 }
 
@@ -2545,20 +2556,32 @@ const PRICE_RATE = { money: 0.3, wood: 0.3, meat: 0.5 };
 for (const d of TILE_DEFS) d.cost = Math.max(5, Math.round(d.cost * PRICE_RATE[d.cur] * (1 - 0.06 * perk('cheap')) / 5) * 5);
 const OLD_TILE_COUNT = 15; // 保存データ v1 のときの数（無限マスの番号を付け替えるため）
 function needsMet(d) { return d.needs === undefined || (Array.isArray(d.needs) ? d.needs.every(n => done.has(n)) : done.has(d.needs)); }
+// 全設備のあとに続く強化。売値は掛け算で伸び続けるので、収入が頭打ちにならない
+const PRICE_UP = 1.15, CREW_MAX = { hunter: 8, lumberjack: 8, miner: 6, carrier: 8 };
+let priceLv = 0;
+const craft = { hunter: 0, lumberjack: 0, miner: 0, carrier: 0 }; // 人数が上限になった後の腕前（速さ +20% ずつ、最大3倍）
 const ENDLESS = [
-  { name: '狩人を増やす', icon: '🪓', kind: 'hunter' },
-  { name: '運び屋を増やす', icon: '🧑‍🔧', kind: 'carrier' },
-  { name: '木こりを増やす', icon: '🪓', kind: 'lumberjack' },
-  { name: '背負える数 +60', icon: '🎒', kind: 'cap' },
-  { name: '鉱夫を増やす', icon: '⛏️', kind: 'miner' },
+  { name: '売値 +15%（全部の売り場と鉱山）', icon: '💹', kind: 'price' },
+  { name: '狩人', icon: '🪓', kind: 'hunter' },
+  { name: '木こり', icon: '🌲', kind: 'lumberjack' },
+  { name: '売値 +15%（全部の売り場と鉱山）', icon: '💹', kind: 'price' },
+  { name: '鉱夫', icon: '⛏️', kind: 'miner' },
+  { name: '運び屋', icon: '🧑‍🔧', kind: 'carrier' },
 ];
+function crewFull(kind) { return workers.filter(w => w.kind === kind).length >= CREW_MAX[kind]; }
+function applyEndless(kind, inst) {
+  if (kind === 'price') { priceLv++; if (!inst) setTimeout(() => toast(`💹 売値が上がった！ 今は最初の ${Math.pow(PRICE_UP, priceLv).toFixed(1)}倍`), 900); return; }
+  if (kind === 'carrier') player.cap += 60;
+  if (crewFull(kind)) craft[kind]++; else addWorker(kind, inst);
+}
+function fmt(n) { return n < 100000 ? String(n) : n < 1e8 ? (n / 1e4).toFixed(n < 1e6 ? 1 : 0) + '万' : (n / 1e8).toFixed(1) + '億'; }
 const ENDLESS_SPOTS = [[-7, -3], [15, -8.6], [20, 3]];
 function tileDef(i) {
   if (i < TILE_DEFS.length) return TILE_DEFS[i];
   const k = i - TILE_DEFS.length, e = ENDLESS[k % ENDLESS.length], [x, z] = ENDLESS_SPOTS[k % ENDLESS_SPOTS.length];
   return {
-    name: e.name, icon: e.icon, cur: 'money', cost: Math.round(80 * Math.pow(1.13, k) * (1 - 0.06 * perk('cheap')) / 10) * 10, x, z, needs: TILE_DEFS.length - 1,
-    apply: (inst) => { if (e.kind === 'cap') player.cap += 60; else if (e.kind === 'miner' && !mine) addWorker('hunter', inst); else addWorker(e.kind, inst); },
+    name: e.kind === 'price' ? e.name : crewFull(e.kind) ? `${e.name}の腕を上げる（速さ +20%）` : `${e.name}を増やす`, icon: e.icon, cur: 'money', cost: Math.round(80 * Math.pow(1.13, k) * (1 - 0.06 * perk('cheap')) / 10) * 10, x, z, needs: TILE_DEFS.length - 1,
+    apply: (inst) => applyEndless(e.kind, inst),
   };
 }
 const done = new Set();
@@ -2594,7 +2617,7 @@ function drawTile(t) {
   ctx.fillText(def.icon, 128, 98);
   ctx.fillStyle = '#fff';
   ctx.font = '900 54px -apple-system, "Hiragino Sans", sans-serif';
-  ctx.fillText(`${ICON[def.cur]}${remain}`, 128, 192);
+  ctx.fillText(`${ICON[def.cur]}${fmt(remain)}`, 128, 192);
   t.tex.needsUpdate = true;
 }
 function refreshTiles(animate = true) {
@@ -2804,7 +2827,7 @@ function hud() {
     if (shownHud[k] !== S[k]) {
       const up = S[k] > shownHud[k];
       shownHud[k] = S[k];
-      hudEls[k].textContent = S[k];
+      hudEls[k].textContent = k === 'money' && S[k] >= 1e6 ? fmt(S[k]) : S[k];
       if (up) {
         const el = hudEls[k].parentElement; el.classList.add('bump');
         clearTimeout(el._t); el._t = setTimeout(() => el.classList.remove('bump'), 120);
@@ -3133,4 +3156,4 @@ function frame(now) {
 requestAnimationFrame(frame);
 
 // テスト用（自動確認スクリプトから使う）
-window.__game = { scene, THREE, renderer, camera, ENDLESS_SPOTS, tileDef, cyc, skills, stats, quest, META, startNight, endNight, openCards, openPerks, moveVillage, canMove, saleMul, save, get village() { return village; }, get paused() { return paused; }, get hopper() { return hopper; }, belts, fenceHp, fenceBroken, get grill() { return grill; }, get mine() { return mine; }, trees, zone, spawnBear, hitBear, herds, startRaid, stoveState, S, player, bears, done, tiles, shops, workers, completeTile, tileVisible, groundItems };
+window.__game = { scene, THREE, renderer, camera, ENDLESS_SPOTS, tileDef, cyc, skills, stats, quest, META, startNight, endNight, openCards, openPerks, moveVillage, canMove, saleMul, save, get village() { return village; }, get paused() { return paused; }, get hopper() { return hopper; }, belts, fenceHp, fenceBroken, get grill() { return grill; }, get mine() { return mine; }, trees, zone, craft, get priceLv() { return priceLv; }, spawnBear, hitBear, herds, startRaid, stoveState, S, player, bears, done, tiles, shops, workers, completeTile, tileVisible, groundItems };
