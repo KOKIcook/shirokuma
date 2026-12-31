@@ -1,4 +1,5 @@
 // 効果音（ZzFX）。最初に波形を作っておき、鳴らすときは高さだけ変える
+import { store } from '../core/store.js';
 import { ZZFX } from 'zzfx';
 import { W } from '../core/state.js';
 // 値の並びは ZzFX と同じ：音量, ゆらぎ, 高さ, 立ち上がり, 伸び, 余韻, 波形, 曲がり, 滑り, 滑りの変化, 高さの跳び, 跳ぶ時刻, 反復, 雑音, 変調, 粗さ, 遅れ, 持続, 減衰
@@ -21,7 +22,7 @@ const DEF = {
 };
 const GAP = { coin: 0.045, pop: 0.045, pay: 0.05, hit: 0.05 };
 const buf = {}, last = {}, run = {};
-export const sound = { on: localStorage.getItem('shirokuma-sound') !== '0' };
+export const sound = { on: store.getItem('shirokuma-sound') !== '0' };
 let wind = null;
 export function initAudio() {
   const a = ZZFX.audioContext;
@@ -57,5 +58,5 @@ export function sfx(name, step = 0) {
   if (step) rate = Math.pow(2, step / 12);
   ZZFX.playSamples(buf[name], 1, rate);
 }
-export function setSound(on) { sound.on = on; localStorage.setItem('shirokuma-sound', on ? '1' : '0'); if (on) initAudio(); updateWind(); }
+export function setSound(on) { sound.on = on; store.setItem('shirokuma-sound', on ? '1' : '0'); if (on) initAudio(); updateWind(); }
 document.addEventListener('visibilitychange', updateWind);

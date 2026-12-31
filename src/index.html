@@ -120,10 +120,11 @@
 <script type="module" src="./main.js"></script>
 <script>
   // オフライン対応（https の公開版だけで動く）
-  if ('serviceWorker' in navigator) {
+  let sw = null; try { sw = navigator.serviceWorker; } catch (e) { /* 使えない開き方 */ }
+  if (sw) {
     const off = document.getElementById('b-offline');
     off.textContent = '📴 オフライン：準備中…';
-    navigator.serviceWorker.register('sw.js').then(() => navigator.serviceWorker.ready).then(() => {
+    sw.register('sw.js').then(() => sw.ready).then(() => {
       off.textContent = '📴 オフラインで遊べます';
       if (navigator.storage && navigator.storage.persist) navigator.storage.persist();
     }).catch(() => { off.textContent = '📴 オフライン：準備できませんでした'; });

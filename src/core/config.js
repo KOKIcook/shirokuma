@@ -1,8 +1,9 @@
 // 設定：ステージ、色、文言、引っ越しで受け継ぐもの
+import { store } from './store.js';
 export const params = new URLSearchParams(location.search);
 export const DEBUG = params.has('debug');
 // ステージ：snow（雪原）／ jungle（ジャングル）。セーブは別々
-export const STAGE = params.get('stage') || localStorage.getItem('shirokuma-stage') || 'snow';
+export const STAGE = params.get('stage') || store.getItem('shirokuma-stage') || 'snow';
 export const JUNGLE = STAGE === 'jungle';
 export const SAVE_KEY = JUNGLE ? 'shirokuma-jungle-v1' : 'shirokuma-v1';
 export const TH = JUNGLE ? {
@@ -21,9 +22,9 @@ const WORDS = JUNGLE ? [['雪男イエティ', '大ゴリラ'], ['イエティ',
 export function T(str) { for (const [a, b] of WORDS) str = str.split(a).join(b); return str; }
 
 const META_KEY = 'shirokuma-meta';
-export const META = (() => { try { return Object.assign({ stars: 0, perks: {} }, JSON.parse(localStorage.getItem(META_KEY) || '{}')); } catch (e) { return { stars: 0, perks: {} }; } })();
+export const META = (() => { try { return Object.assign({ stars: 0, perks: {} }, JSON.parse(store.getItem(META_KEY) || '{}')); } catch (e) { return { stars: 0, perks: {} }; } })();
 export function perk(k) { return META.perks[k] || 0; }
-export function saveMeta() { try { localStorage.setItem(META_KEY, JSON.stringify(META)); } catch (e) { /* 続行 */ } }
+export function saveMeta() { try { store.setItem(META_KEY, JSON.stringify(META)); } catch (e) { /* 続行 */ } }
 
 if (JUNGLE) {
   document.title = 'ジャングルたき火村';

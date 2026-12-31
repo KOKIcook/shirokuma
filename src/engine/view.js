@@ -1,4 +1,5 @@
 // 描画の土台：レンダラー、光、カメラ、後処理、画質の自動調整
+import { store } from '../core/store.js';
 import * as THREE from 'three';
 import CameraControls from 'camera-controls';
 import { EffectComposer, RenderPass, EffectPass, BloomEffect, VignetteEffect, ToneMappingEffect, ToneMappingMode, HueSaturationEffect } from 'postprocessing';
@@ -48,7 +49,7 @@ const LEVELS = {
   low: { dpr: 1.25, msaa: 0, post: false, shadow: 0 },
 };
 const ORDER = ['high', 'mid', 'low'];
-export const quality = { mode: params.get('q') || localStorage.getItem('shirokuma-quality') || 'auto', level: null, onChange: null };
+export const quality = { mode: params.get('q') || store.getItem('shirokuma-quality') || 'auto', level: null, onChange: null };
 if (quality.mode !== 'auto' && !LEVELS[quality.mode]) quality.mode = 'auto';
 function applyLevel(lv) {
   if (quality.level === lv) return;
@@ -69,7 +70,7 @@ function applyLevel(lv) {
 }
 export function setQuality(mode) {
   quality.mode = mode;
-  try { localStorage.setItem('shirokuma-quality', mode); } catch (e) { /* 続行 */ }
+  try { store.setItem('shirokuma-quality', mode); } catch (e) { /* 続行 */ }
   resetProbe();
   applyLevel(mode === 'auto' ? 'high' : mode);
 }

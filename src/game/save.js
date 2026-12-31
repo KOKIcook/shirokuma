@@ -1,4 +1,5 @@
 // ---------------- 保存 ----------------
+import { store } from '../core/store.js';
 import { shops } from './shops.js';
 import { SAVE_KEY } from '../core/config.js';
 import { S, W } from '../core/state.js';
@@ -16,11 +17,11 @@ export function save() {
     shops: Object.fromEntries(Object.entries(shops).map(([k, s]) => [k, { stock: s.stock + s.reserved, cash: s.cash }])),
     px: player.g.position.x, pz: player.g.position.z,
   };
-  try { localStorage.setItem(SAVE_KEY, JSON.stringify(data)); } catch (e) { /* 保存できなくても続行 */ }
+  try { store.setItem(SAVE_KEY, JSON.stringify(data)); } catch (e) { /* 保存できなくても続行 */ }
 }
 export function load() {
   let data = null;
-  try { data = JSON.parse(localStorage.getItem(SAVE_KEY) || 'null'); } catch (e) { data = null; }
+  try { data = JSON.parse(store.getItem(SAVE_KEY) || 'null'); } catch (e) { data = null; }
   if (!data) return false;
   let savedTc = data.tc || ((data.v || 1) < 2 ? OLD_TILE_COUNT : 21);
   let refund = 0;

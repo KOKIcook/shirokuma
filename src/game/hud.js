@@ -1,4 +1,5 @@
 // ---------------- HUD・トースト・メニュー ----------------
+import { store } from '../core/store.js';
 import { JUNGLE, SAVE_KEY, T } from '../core/config.js';
 import { S, W } from '../core/state.js';
 import { camera, quality, setQuality } from '../engine/view.js';
@@ -49,12 +50,12 @@ bStage.textContent = JUNGLE ? '🏔️ 雪原ステージへ' : '🌴 ジャン�
 document.getElementById('b-stage-now').textContent = (JUNGLE ? '今：ジャングル' : '今：雪原');
 bStage.addEventListener('click', () => {
   save();
-  localStorage.setItem('shirokuma-stage', JUNGLE ? 'snow' : 'jungle');
+  store.setItem('shirokuma-stage', JUNGLE ? 'snow' : 'jungle');
   location.href = location.pathname;
 });
 document.getElementById('b-reset').addEventListener('click', () => {
   if (confirm('このステージを最初からやり直しますか？（今の進み具合は消えます。⭐と受け継ぐ力は残ります）')) {
-    W.resetting = true; localStorage.removeItem(SAVE_KEY); location.reload();
+    W.resetting = true; store.removeItem(SAVE_KEY); location.reload();
   }
 });
 

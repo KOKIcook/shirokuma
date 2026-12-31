@@ -1,4 +1,5 @@
 // ---- 引っ越し：村を手放し、⭐で力を受け継ぐ ----
+import { store } from '../core/store.js';
 import { JUNGLE, META, SAVE_KEY, T, perk, saveMeta } from '../core/config.js';
 import { S, W } from '../core/state.js';
 import { sfx } from '../engine/audio.js';
@@ -32,7 +33,7 @@ export function moveVillage(ask = true) {
   if (ask && !confirm(T(`次は「${nx.name}」（${nx.desc}）。\n今の村の設備・お金・強化は手放し、⭐${st}をもらって最初から始めます。敵は強くなりますが、売値も上がります。引っ越しますか？`))) return;
   META.stars += st; saveMeta();
   W.resetting = true;
-  localStorage.setItem(SAVE_KEY, JSON.stringify({ v: 3, tc: TILE_DEFS.length, done: [], paid: {}, S: { meat: 0, wood: 0, money: 150 * perk('start'), cooked: 0, gold: 0 }, shops: {}, px: 0, pz: 3, village: W.village + 1, movedIn: true }));
+  store.setItem(SAVE_KEY, JSON.stringify({ v: 3, tc: TILE_DEFS.length, done: [], paid: {}, S: { meat: 0, wood: 0, money: 150 * perk('start'), cooked: 0, gold: 0 }, shops: {}, px: 0, pz: 3, village: W.village + 1, movedIn: true }));
   location.reload();
 }
 export function openPerks() {
