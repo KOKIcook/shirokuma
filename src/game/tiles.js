@@ -20,6 +20,7 @@ import { setSpin } from './spin.js';
 import { syncPlayer, toast } from './hud.js';
 import { save } from './save.js';
 import { player } from './player.js';
+import { houseDef, houseTileOpen } from './homes.js';
 import { bears, herdSpot, herds, spawnHerd } from './enemies.js';
 import * as THREE from 'three';
 const ICON = { meat: '🥩', money: '💵', wood: '🪵', cooked: '🍖', gold: '🪙' };
@@ -84,6 +85,7 @@ function applyEndless(kind, inst) {
 export function fmt(n) { return n < 100000 ? String(n) : n < 1e8 ? (n / 1e4).toFixed(n < 1e6 ? 1 : 0) + '万' : (n / 1e8).toFixed(1) + '億'; }
 export const ENDLESS_SPOTS = [[-7, -3], [15, -8.6], [20, 3]];
 export function tileDef(i) {
+  if (i === 'home') return houseDef(); // 住民の家は設備の数に入れない
   if (i < TILE_DEFS.length) return TILE_DEFS[i];
   const k = i - TILE_DEFS.length, e = ENDLESS[k % ENDLESS.length], [x, z] = ENDLESS_SPOTS[k % ENDLESS_SPOTS.length];
   return {
@@ -107,6 +109,7 @@ export function tileVisible() {
     const d = TILE_DEFS[i];
     if (d.always && !done.has(i) && needsMet(d) && !out.includes(i)) out.push(i);
   }
+  if (houseTileOpen()) out.push('home');
   return out;
 }
 function drawTile(t) {
@@ -150,7 +153,7 @@ export function updateTiles(dt) {
     const def = t.def;
     const on = Math.abs(pp.x - def.x) < 1.25 && Math.abs(pp.z - def.z) < 1.25;
     // 枠がふわふわ脈打つ。乗ると少し沈む
-    const sc = on ? 0.93 + Math.sin(W.clock * 18) * 0.02 : 1 + Math.sin(W.clock * 5 + i) * 0.04;
+    const sc = on ? 0.93 + Math.sin(W.clock * 18) * 0.02 : 1 + Math.sin(W.clock * 5 + (+i || 0)) * 0.04;
     t.mesh.scale.set(sc, 1, sc);
     if (!on) { t.payT = 0; continue; }
     if ((paid[i] || 0) >= def.cost) { completeTile(i); return; } // 値下げ前に払い過ぎていた分
@@ -176,7 +179,8 @@ export function updateTiles(dt) {
 }
 export function completeTile(i) {
   const def = tileDef(i);
-  done.add(i); delete paid[i];
+  if (!def.home) done.add(i);
+  delete paid[i];
   const t = tiles.get(i);
   if (t) removeTile(i, t);
   def.apply(false);

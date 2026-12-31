@@ -10,6 +10,7 @@ import { quest } from './quest.js';
 import { TILE_DEFS, done } from './tiles.js';
 import { syncPlayer } from './hud.js';
 import { save } from './save.js';
+import { homesText } from './homes.js';
 const MOVE_NIGHT = 10, MOVE_BUILD = 32;
 const PERKS = {
   start: ['💵', '開始資金', '引っ越した村で +💵150', 5],
@@ -26,11 +27,12 @@ export function updateMoveUI() {
   b.disabled = !canMove();
   b.textContent = canMove() ? `🚚 次の村へ引っ越す（⭐+${moveStars()}）` : `🚚 引っ越し：設備${Math.min(done.size, MOVE_BUILD)}/${MOVE_BUILD}・夜${Math.min(cyc.night, MOVE_NIGHT)}/${MOVE_NIGHT}`;
   document.getElementById('b-stage-now').textContent = `今：${JUNGLE ? 'ジャングル' : '雪原'}・${T(trait().name)}`;
+  document.getElementById('b-homes').textContent = homesText();
 }
 export function moveVillage(ask = true) {
   if (!canMove()) return;
   const nx = traitOf(W.village + 1), st = moveStars();
-  if (ask && !confirm(T(`次は「${nx.name}」（${nx.desc}）。\n今の村の設備・お金・強化は手放し、⭐${st}をもらって最初から始めます。敵は強くなりますが、売値も上がります。引っ越しますか？`))) return;
+  if (ask && !confirm(T(`次は「${nx.name}」（${nx.desc}）。\n今の村の設備・お金・強化・住民は手放し、⭐${st}をもらって最初から始めます。敵は強くなりますが、売値も上がります。引っ越しますか？`))) return;
   META.stars += st; saveMeta();
   W.resetting = true;
   store.setItem(SAVE_KEY, JSON.stringify({ v: 3, tc: TILE_DEFS.length, done: [], paid: {}, S: { meat: 0, wood: 0, money: 150 * perk('start'), cooked: 0, gold: 0 }, shops: {}, px: 0, pz: 3, village: W.village + 1, movedIn: true }));

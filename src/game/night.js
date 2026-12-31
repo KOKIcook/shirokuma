@@ -10,6 +10,7 @@ import { save } from './save.js';
 import { player } from './player.js';
 import { cancelStrike } from './combat.js';
 import { bears, startRaid } from './enemies.js';
+import { giveThanks } from './homes.js';
 const DAY_LEN = 60, WAVE_GAP = 14;
 export const cyc = { phase: 'early', t: 0, night: 0, wave: 0, scout: false, card: false, offer: null, killed: 0, total: 1, best: 0, losses: 0, bet: 0, betT: 0, pot: 0 };
 function nightWaves() { return trait().id === 'night' ? 4 : 3; }
@@ -33,6 +34,7 @@ export function endNight(win) {
   }
   if (!win) { loseNight(); return; }
   cyc.night++; cyc.losses = 0; cyc.best = 0; cyc.card = true; cyc.pot = Math.round((50 + 30 * cyc.night) * saleMul('gold'));
+  giveThanks();
   sfx('dawn'); save();
   askBet();
 }

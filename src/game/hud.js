@@ -10,6 +10,7 @@ import { fmt, tileDef, tileVisible } from './tiles.js';
 import { save } from './save.js';
 import { player } from './player.js';
 import { bears } from './enemies.js';
+import { homes } from './homes.js';
 import * as THREE from 'three';
 const HUD_KEYS = ['meat', 'cooked', 'wood', 'gold', 'money'];
 const hudEls = Object.fromEntries(HUD_KEYS.map(k => [k, document.querySelector(`#r-${k} .v`)]));
@@ -61,22 +62,25 @@ document.getElementById('b-reset').addEventListener('click', () => {
 
 // 画面の外にある次のマスへの矢印
 const arrowEl = document.getElementById('arrow');
+const arrow2El = document.getElementById('arrow2'); // 助けを待つ人への青い矢印
 export function updateArrow() {
-  const vis = tileVisible();
-  let d = vis.length ? tileDef(vis[0]) : null;
-  const raider = bears.find(b => b.alive && b.raid);
-  if (raider) d = { x: raider.g.position.x, z: raider.g.position.z };
+  const vis = tileVisible(), raider = bears.find(b => b.alive && b.raid), L = homes.lost;
   arrowEl.style.borderBottomColor = raider ? '#ff4d4d' : '#ffd54a';
-  if (!d) { arrowEl.style.display = 'none'; return; }
-  const v = new THREE.Vector3(d.x, 0, d.z).project(camera);
-  if (Math.abs(v.x) < 0.9 && Math.abs(v.y) < 0.85 && v.z < 1) { arrowEl.style.display = 'none'; return; }
-  const ang = Math.atan2(v.y, v.x);
-  const w = window.innerWidth, h = window.innerHeight;
-  const ex = Math.cos(ang), ey = Math.sin(ang);
-  const k = Math.min(0.85 / Math.abs(ex || 1e-6), 0.8 / Math.abs(ey || 1e-6));
-  const sx = (ex * k + 1) / 2 * w, sy = (1 - ey * k) / 2 * h;
-  arrowEl.style.display = 'block';
-  arrowEl.style.left = sx + 'px'; arrowEl.style.top = sy + 'px';
-  arrowEl.style.transform = `rotate(${Math.PI / 2 - ang}rad)`;
+  const a = pointTo(arrowEl, raider ? raider.g.position : vis.length ? tileDef(vis[0]) : null);
+  // 連れて帰る間は村の方を指す。もう1つの矢印と重なるときは出さない
+  pointTo(arrow2El, L ? (L.state === 'wait' ? L.g.position : { x: 0, z: 0 }) : null, a);
 }
-
+function pointTo(el, d, avoid = null) {
+  el.style.display = 'none';
+  if (!d) return null;
+  const v = new THREE.Vector3(d.x, 0, d.z).project(camera);
+  if (Math.abs(v.x) < 0.9 && Math.abs(v.y) < 0.85 && v.z < 1) return null;
+  const ang = Math.atan2(v.y, v.x), ex = Math.cos(ang), ey = Math.sin(ang);
+  const k = Math.min(0.85 / Math.abs(ex || 1e-6), 0.8 / Math.abs(ey || 1e-6));
+  const sx = (ex * k + 1) / 2 * window.innerWidth, sy = (1 - ey * k) / 2 * window.innerHeight;
+  if (avoid && Math.hypot(avoid[0] - sx, avoid[1] - sy) < 34) return null;
+  el.style.display = 'block';
+  el.style.left = sx + 'px'; el.style.top = sy + 'px';
+  el.style.transform = `rotate(${Math.PI / 2 - ang}rad)`;
+  return [sx, sy];
+}

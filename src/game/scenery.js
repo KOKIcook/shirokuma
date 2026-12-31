@@ -8,6 +8,7 @@ import { makeDecor, makeStove } from '../art/things.js';
 
 const decor = [];
 export function hideDecorInZone() { for (const o of decor) o.visible = !inZone(o.position.x, o.position.z, 2.2); }
+export function decorNear(x, z, r) { return decor.some(o => o.visible && Math.hypot(o.position.x - x, o.position.z - z) < r); }
 export const stove = makeStove(); scene.add(stove);
 export const stoveBar = makeBar(2.6); stoveBar.position.y = 5.4; stove.add(stoveBar);
 let solid = null;

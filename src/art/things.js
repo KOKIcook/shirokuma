@@ -119,3 +119,24 @@ export function ironRail(len) { const p = part('iron', () => build([[box(1, 0.09
 export function beltRail(len) { const p = part('beltrail', () => build([[box(1, 0.12, 0.08), 0xffb52e]])); p.scale.x = len; return p; }
 export const beltLeg = () => part('beltleg', () => build([[box(0.13, 0.18, 0.5), 0x343a44]]));
 export const makeSpinAxeModel = () => part('spinaxe', () => build([[cyl(0.07, 0.07, 1.4, 8), 0x9a6433, [0, 0, 0], [Math.PI / 2, 0, 0]], [cyl(0.42, 0.42, 0.09, 12), 0xdfe9f5, [0.16, 0, 0.56], [0, 0, 0], [1, 1, 0.75], 1.05], [cyl(0.42, 0.42, 0.09, 12), 0xdfe9f5, [-0.16, 0, -0.56], [0, 0, 0], [1, 1, 0.75], 1.05]]));
+// 住民の家：丸太の壁、色つきの屋根、夜に明るくなる窓
+const roofGeo = () => build([...[-1, 1].map(s => [rbox(2.4, 0.12, 1.2, 0.04, 1), 0xffffff, [0, 1.72, s * 0.47], [s * 0.62, 0, 0]])]);
+const houseGeo = () => build([
+  ...[0, 1, 2, 3, 4].map(k => [rbox(2.0 + (k % 2) * 0.12, 0.27, 1.6 + ((k + 1) % 2) * 0.12, 0.09, 1), k % 2 ? WOOD : 0xa86c3d, [0, 0.16 + k * 0.255, 0]]),
+  [new THREE.CylinderGeometry(0.93, 0.93, 1.9, 3).rotateZ(Math.PI / 2).rotateX(-Math.PI / 2).scale(1, 0.55, 0.92), PALE, [0, 1.53, 0]],
+  [rbox(0.52, 0.86, 0.08, 0.03, 1), 0x6b4126, [0, 0.45, 0.86]], [ball(0.04, 6, 5), 0xffc83a, [0.17, 0.45, 0.92]],
+  [rbox(0.66, 0.1, 0.34, 0.03, 1), 0x8a93a0, [0, 0.05, 0.95]],
+  [rbox(0.3, 0.95, 0.3, 0.04, 1), 0x8a7468, [0.6, 2.05, -0.35]], [rbox(0.38, 0.1, 0.38, 0.03, 1), CAP, [0.6, 2.55, -0.35]],
+  [rbox(2.42, 0.13, 0.42, 0.05, 1), CAP, [0, 2.06, 0]],
+], [0, 0.8, 0.74]);
+const windowGeo = () => build([-0.66, 0.66].flatMap(x => [[rbox(0.38, 0.38, 0.05, 0.02), 0xffc860, [x, 0.76, 0.875], [0, 0, 0], 1, 1.4]]));
+export function makeHouse(roof) {
+  const g = new THREE.Group(), r = part('houseroof', roofGeo).setTint(roof), window = part('housewindow', windowGeo);
+  g.add(part('house', houseGeo), r, window, blob(1.4));
+  return { g, window };
+}
+// 檻（ジャングルで助ける人が入っている）
+export const makeCage = () => part('cage', () => build([
+  ...[0.06, 1.95].map(y => [rbox(1.5, 0.12, 1.5, 0.04), WOOD2, [0, y, 0]]),
+  ...[-0.66, -0.22, 0.22, 0.66].flatMap(a => [[a, 0.66], [a, -0.66]]).concat([-0.22, 0.22].flatMap(a => [[0.66, a], [-0.66, a]])).map(([x, z]) => [cyl(0.05, 0.05, 1.85, 7), WOOD, [x, 1, z]]),
+]));

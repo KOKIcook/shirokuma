@@ -27,7 +27,7 @@ const CASH_TIERS = [
 ];
 function cashTier(cash) { let k = 0; while (k + 1 < CASH_TIERS.length && cash >= CASH_TIERS[k + 1].from) k++; return k; }
 function cashPile(s) {
-  const t = CASH_TIERS[s.tier || 0], n = Math.min(t.max, Math.ceil(s.cash / t.unit));
+  const t = CASH_TIERS[s.tier || 0], n = Math.min(t.max, s.pileMax || t.max, Math.ceil(s.cash / t.unit));
   return s.takeRate ? Math.min(n, Math.ceil(s.takeN * Math.min(1, s.cash / s.takeCash))) : n;
 }
 export function cashSpotOf(s, i, out = new THREE.Vector3()) {
