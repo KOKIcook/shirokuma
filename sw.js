@@ -1,5 +1,5 @@
 // オフライン用：ゲーム一式を端末に保存し、通信なしでも開けるようにする
-const CACHE = 'shirokuma-47b01e5bc7';
+const CACHE = 'shirokuma-fe95984204';
 const FILES = ['./', './index.html', './icon.png', './manifest.json'];
 self.addEventListener('install', (e) => {
   e.waitUntil(caches.open(CACHE).then(c => c.addAll(FILES.map(f => new Request(f, { cache: 'reload' })))).then(() => self.skipWaiting()));

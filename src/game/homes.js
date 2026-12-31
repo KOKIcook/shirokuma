@@ -57,7 +57,7 @@ function addHouse(instant) {
   const i = homes.houses.length, [x, z] = LOTS[i], m = makeHouse(ROOF[i % ROOF.length]);
   m.g.position.set(x, 0, z); scene.add(m.g);
   solidBox(x, z, 1.05, 0.85, 2);
-  const h = { ...m, x, z, cash: 0, cashMeshes: [], cashT: 0, cashPos: new THREE.Vector3(x, 0, z + 1.65), cashSpot(k, out) { return cashSpotOf(this, k, out); }, syncCash() { syncCashPile(this); } };
+  const h = { ...m, x, z, cash: 0, cashMeshes: [], cashT: 0, pileMax: 24, cashPos: new THREE.Vector3(x, 0, z + 1.65), cashSpot(k, out) { return cashSpotOf(this, k, out); }, syncCash() { syncCashPile(this); } };
   h.mark = zoneMarker('💝'); h.mark.position.set(h.cashPos.x, 0.05, h.cashPos.z); scene.add(h.mark);
   const pp = player.g.position;
   if (!instant) { pop(m.g); if (Math.abs(pp.x - x) < 1.4 && Math.abs(pp.z - z) < 1.2) pp.z = z + 1.25; } // マスの上に立っている自分は家の前へ
@@ -80,7 +80,7 @@ function addPerson(at = null) {
   const i = homes.people.length, role = ROLES[i % ROLES.length], p = makePerson(role.coat, 0x6b4a35, 0xfff3e2);
   const r = { i, p, g: p.g, tx: 0, tz: 0, rest: Math.random() * 3, waveT: 0, inside: false, home: null };
   if (at) r.g.position.copy(at); else { const [x, z] = place(r); r.g.position.set(x, 0, z); }
-  r.tx = r.g.position.x; r.tz = r.g.position.z;
+  if (at) { r.rest = 0; [r.tx, r.tz] = place(r); } else { r.tx = r.g.position.x; r.tz = r.g.position.z; } // 加わったら駆け足で自分の場所へ
   scene.add(r.g); homes.people.push(r);
 }
 const houseOf = (r) => homes.houses[Math.floor(r.i / ROOMS)] || null;

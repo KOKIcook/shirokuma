@@ -120,6 +120,7 @@ for (const stage of ['snow', 'jungle']) test(`住民 ${stage}：見張りを倒�
   const r = await p.evaluate(() => {
     const g = __game, H = g.homes, out = {}, run = (s) => { for (let t = 0; t < s; t += 1 / 30) { g.player.hp = g.player.maxHp; g.step(1 / 30); } };
     g.cyc.phase = 'day'; g.cyc.t = -900; g.cyc.scout = true;
+    const cap = g.player.cap; g.player.cap = 0; g.S.wood = 0; // 帰り道で家のマスを踏んでも払わないように
     const rescue = () => {
       H.wait = 0; for (let k = 0; k < 40 && !H.lost; k++) run(1); if (!H.lost) return 'こない';
       const q = H.lost.g.position; g.player.cd = 99; g.player.g.position.set(q.x + 1, 0, q.z);
@@ -131,10 +132,10 @@ for (const stage of ['snow', 'jungle']) test(`住民 ${stage}：見張りを倒�
       return H.lost ? '村に着かない' : 'ok';
     };
     out.a = rescue(); out.b = rescue(); H.wait = 0; run(5); out.full = !H.lost && H.n; // 家がない間は2人まで
-    out.tile = g.tiles.has('home'); const T = g.tileDef('home'); g.S.wood = 200; const cap = g.player.cap; g.player.cap = 0; g.player.g.position.set(T.x, 0, T.z); const max = g.stoveState.max, sale = g.saleMul('wood'), size = g.done.size;
+    out.tile = g.tiles.has('home'); const T = g.tileDef('home'); g.S.wood = 200; g.player.g.position.set(T.x, 0, T.z); const max = g.stoveState.max, sale = g.saleMul('wood'), size = g.done.size;
     run(2); out.houses = H.houses.length; out.paid = 200 - g.S.wood === T.cost; out.sale = g.saleMul('wood') / sale; out.size = g.done.size - size; out.next = g.tiles.has('home'); g.player.cap = cap;
     const h = H.houses[0], pp = g.player.g.position; out.free = Math.abs(pp.x - h.x) > 1.05 || Math.abs(pp.z - h.z) > 0.85;
-    pp.set(0, 0, 4); g.startNight(); g.W.nightK = 1; run(6); out.inside = H.people.map(r => r.inside); g.bears.forEach(b => { if (b.raid) b.alive = false; });
+    pp.set(0, 0, 4); g.startNight(); g.W.nightK = 1; run(12); out.inside = H.people.map(r => r.inside); g.bears.forEach(b => { if (b.raid) b.alive = false; });
     g.endNight(true); out.thanks = h.cash > 0; const m = g.S.money, c = h.cash; g.save(); out.saved = JSON.parse(localStorage.getItem(g.key || Object.keys(localStorage).find(k => /-v1$/.test(k)))).homes;
     g.cyc.phase = 'day'; pp.copy(h.cashPos); run(2); out.got = h.cash === 0 && g.S.money - m >= c; out.c = c;
     return out;
