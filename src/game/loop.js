@@ -28,6 +28,7 @@ import { load, save } from './save.js';
 import { player, updatePlayer } from './player.js';
 import { combo, updateCombo, updateFloats, updateWarns } from './combat.js';
 import { bears, damageStove, herds, hitBear, spawnBear, spawnHerd, startRaid, stoveState, updateBears, updateRaids, updateSnowballs } from './enemies.js';
+import { homes, joinVillage, spawnLost, updateHomes } from './homes.js';
 import * as THREE from 'three';
 let fpsT = 0, fpsN = 0, workMs = 0;
 const fpsEl = DEBUG ? Object.assign(document.createElement('div'), { id: 'fps' }) : null;
@@ -76,6 +77,7 @@ function step(dt) {
   if (W.hopper) W.hopper.update(dt);
   updateBelts(dt);
   updateSpin(dt);
+  updateHomes(dt);
   shineCash();
   updateSnowballs(dt);
   updateWarns(dt); updateCombo(dt); updateFloats(dt);
@@ -130,4 +132,4 @@ export function start() {
 }
 
 // 自動テストから使う入口
-window.__game = { W, THREE, scene, camera, renderer, quality, ENDLESS_SPOTS, TILE_DEFS, tileDef, cyc, skills, stats, quest, META, combo, startNight, endNight, openCards, openPerks, moveVillage, canMove, saleMul, save, belts, towers, fenceHp, fenceBroken, trees, zone, craft, spawnBear, hitBear, herds, startRaid, stoveState, damageStove, S, player, bears, done, tiles, shops, workers, completeTile, tileVisible, hud, input, YAW, follow: (dt) => followCamera(player.g.position, player.vel, dt, false, 1), groundItems, dropItem, boundsOf, step, stove, render };
+window.__game = { homes, joinVillage, spawnLost, W, THREE, scene, camera, renderer, quality, ENDLESS_SPOTS, TILE_DEFS, tileDef, cyc, skills, stats, quest, META, combo, startNight, endNight, openCards, openPerks, moveVillage, canMove, saleMul, save, belts, towers, fenceHp, fenceBroken, trees, zone, craft, spawnBear, hitBear, herds, startRaid, stoveState, damageStove, S, player, bears, done, tiles, shops, workers, completeTile, tileVisible, hud, input, YAW, follow: (dt) => followCamera(player.g.position, player.vel, dt, false, 1), groundItems, dropItem, boundsOf, step, stove, render };

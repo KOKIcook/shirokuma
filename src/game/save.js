@@ -7,6 +7,7 @@ import { loadMetaState, metaState } from './move.js';
 import { OLD_TILE_COUNT, TILE_DEFS, done, paid, tileDef } from './tiles.js';
 import { toast } from './hud.js';
 import { player } from './player.js';
+import { homesState, loadHomes } from './homes.js';
 export function save() {
   if (W.resetting) return;
   const data = {
@@ -15,7 +16,7 @@ export function save() {
     grill: W.grill ? { raw: W.grill.raw + W.grill.reserved, cooked: W.grill.cooked + W.grill.coming } : null,
     mine: W.mine ? { cash: W.mine.cash, cart: W.mine.cart.count + W.mine.cart.coming } : null,
     shops: Object.fromEntries(Object.entries(shops).map(([k, s]) => [k, { stock: s.stock + s.reserved, cash: s.cash }])),
-    px: player.g.position.x, pz: player.g.position.z,
+    homes: homesState(), px: player.g.position.x, pz: player.g.position.z,
   };
   try { store.setItem(SAVE_KEY, JSON.stringify(data)); } catch (e) { /* 保存できなくても続行 */ }
 }
@@ -30,7 +31,7 @@ export function load() {
     const COST = [600, 750, 450, 1250, 1000, 600, 250, 1500, 2000, 1000], F = 28, cut = savedTc - F;
     const np = {};
     for (const i of data.done) if (i >= F && i < savedTc) refund += COST[i - F];
-    for (const [k, v] of Object.entries(data.paid || {})) { const i = +k; if (i >= F && i < savedTc) refund += v; else np[i >= savedTc ? i - cut : i] = v; }
+    for (const [k, v] of Object.entries(data.paid || {})) { const i = +k; if (Number.isNaN(i)) np[k] = v; else if (i >= F && i < savedTc) refund += v; else np[i >= savedTc ? i - cut : i] = v; }
     data.done = data.done.filter(i => i < F || i >= savedTc).map(i => i >= savedTc ? i - cut : i);
     data.paid = np; savedTc = F;
   }
@@ -39,7 +40,7 @@ export function load() {
     const shift = TILE_DEFS.length - savedTc;
     data.done = data.done.map(i => i >= savedTc ? i + shift : i);
     const np = {};
-    for (const [k, v] of Object.entries(data.paid || {})) { const i = +k; np[i >= savedTc ? i + shift : i] = v; }
+    for (const [k, v] of Object.entries(data.paid || {})) { const i = +k; np[Number.isNaN(i) ? k : i >= savedTc ? i + shift : i] = v; }
     data.paid = np;
   }
   const list = [...data.done].sort((a, b) => a - b);
@@ -49,6 +50,7 @@ export function load() {
   S.money += refund;
   if (refund) setTimeout(() => toast(`外した設備の代金 💵${refund} を返しました`), 1200);
   loadMetaState(data);
+  loadHomes(data.homes);
   for (const [k, v] of Object.entries(data.shops || {})) if (shops[k]) {
     shops[k].stock = v.stock; shops[k].cash = v.cash; shops[k].syncStock(); shops[k].syncCash();
   }

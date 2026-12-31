@@ -11,6 +11,7 @@ import { syncPlayer, toast } from './hud.js';
 import { save } from './save.js';
 import { player } from './player.js';
 import { stoveState } from './enemies.js';
+import { homeSale, homeStove } from './homes.js';
 export const CASH_VAL = 15;
 const bannerEl = document.getElementById('banner');
 export function banner(text) {
@@ -80,7 +81,7 @@ export function atkMul() { return Math.pow(0.85, sk('rate')); }
 export function rangeK() { return 1 + 0.15 * sk('range'); }
 export function saleMul(item) {
   const t = trait().id;
-  return Math.pow(PRICE_UP, W.priceLv) * (1 + 0.12 * sk('sale') + 0.1 * perk('sale')) * (1 + 0.2 * (W.village - 1)) *
+  return Math.pow(PRICE_UP, W.priceLv) * (1 + 0.12 * sk('sale') + 0.1 * perk('sale')) * (1 + 0.2 * (W.village - 1)) * homeSale() *
     (t === 'wolf' && item !== 'wood' && item !== 'gold' ? 1.3 : 1) * (t === 'forest' && item === 'wood' ? 2 : 1);
 }
 export function applySkills() {
@@ -88,7 +89,7 @@ export function applySkills() {
   const gain = 40 + 15 * sk('hp') - player.maxHp;
   player.maxHp += gain; player.hp += gain;
   setBar(player.bar, player.hp / player.maxHp, 0x55dd55);
-  const g2 = 100 + 40 * sk('stove') - stoveState.max;
+  const g2 = 100 + 40 * sk('stove') + homeStove() - stoveState.max;
   stoveState.max += g2; stoveState.hp += g2;
 }
 export const cardsEl = document.getElementById('cards'), perksEl = document.getElementById('perks');

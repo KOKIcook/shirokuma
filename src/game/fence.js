@@ -7,6 +7,7 @@ import { sfx } from '../engine/audio.js';
 import { fencePost, fenceRail } from '../art/things.js';
 import { sk } from './village.js';
 import { toast } from './hud.js';
+import { homeFence } from './homes.js';
 import * as THREE from 'three';
 export const fenceSides = new Set();
 export const fenceGaps = [];
@@ -22,7 +23,7 @@ function fenceSideMid(s) {
 }
 export function damageFence(side, n) {
   if (fenceBroken.has(side)) return;
-  fenceHp[side] = Math.max(0, fenceHp[side] - n * Math.pow(0.8, sk('fence')));
+  fenceHp[side] = Math.max(0, fenceHp[side] - n * Math.pow(0.8, sk('fence')) * homeFence());
   sfx('hit');
   if (fenceHp[side] <= 0) {
     fenceBroken.add(side); rebuildFence();

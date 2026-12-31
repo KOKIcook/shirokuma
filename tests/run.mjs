@@ -24,6 +24,7 @@ for (const n of saves) test(`セーブ ${n}：前の版と同じ中身で読み�
   const a = await p.evaluate(snap, key), want = structuredClone(expected[n]); delete want.priceLv;
   const got = structuredClone(a); delete got.priceLv;
   for (const k of ['best', 'losses', 'pot']) delete got.save.cyc[k]; // 今の版で増えた項目
+  assert.deepEqual(got.save.homes, { n: 0, cash: [] }); delete got.save.homes; // 住民は0人から始まる
   assert.deepEqual(got, want);
   await p.close({ runBeforeUnload: false });
   const q = await play(env, { stage: stageOf(n), save: JSON.stringify(a.save) });
@@ -112,6 +113,51 @@ test('強化の組み合わせ：火と氷で2倍、すきを突くと1.5倍', a
     return { base, rest, mix };
   });
   assert.deepEqual(r, { base: 10, rest: 15, mix: 20 }); noErrors(p);
+});
+
+for (const stage of ['snow', 'jungle']) test(`住民 ${stage}：見張りを倒すと助け出せ、村へ連れ帰り、木で家を建てると住み、朝にお礼を置く`, async (env) => {
+  const p = await play(env, { stage, save: fixture(stage === 'snow' ? 'snow-20' : 'jungle-24') });
+  const r = await p.evaluate(() => {
+    const g = __game, H = g.homes, out = {}, run = (s) => { for (let t = 0; t < s; t += 1 / 30) { g.player.hp = g.player.maxHp; g.step(1 / 30); } };
+    g.cyc.phase = 'day'; g.cyc.t = -900; g.cyc.scout = true;
+    const rescue = () => {
+      H.wait = 0; for (let k = 0; k < 40 && !H.lost; k++) run(1); if (!H.lost) return 'こない';
+      const q = H.lost.g.position; g.player.cd = 99; g.player.g.position.set(q.x + 1, 0, q.z);
+      const cd = () => { g.player.cd = 99; };
+      for (let i = 0; i < 20; i++) { cd(); g.step(1 / 30); } if (H.lost.state !== 'wait') return '見張りがいるのに助かった';
+      for (const b of [...g.bears]) if (b.herd === H.lost.herd) g.hitBear(b, 999, 0, 0);
+      run(1.6); if (H.lost.state !== 'follow') return '助け出せない';
+      const a = g.player.g.position.clone(); for (let k = 0; k <= 60; k++) { g.player.g.position.set(a.x * (1 - k / 60), 0, a.z * (1 - k / 60) + 3 * k / 60); run(0.1); } run(8);
+      return H.lost ? '村に着かない' : 'ok';
+    };
+    out.a = rescue(); out.b = rescue(); H.wait = 0; run(5); out.full = !H.lost && H.n; // 家がない間は2人まで
+    out.tile = g.tiles.has('home'); const T = g.tileDef('home'); g.S.wood = 200; const cap = g.player.cap; g.player.cap = 0; g.player.g.position.set(T.x, 0, T.z); const max = g.stoveState.max, sale = g.saleMul('wood'), size = g.done.size;
+    run(2); out.houses = H.houses.length; out.paid = 200 - g.S.wood === T.cost; out.sale = g.saleMul('wood') / sale; out.size = g.done.size - size; out.next = g.tiles.has('home'); g.player.cap = cap;
+    const h = H.houses[0], pp = g.player.g.position; out.free = Math.abs(pp.x - h.x) > 1.05 || Math.abs(pp.z - h.z) > 0.85;
+    pp.set(0, 0, 4); g.startNight(); g.W.nightK = 1; run(6); out.inside = H.people.map(r => r.inside); g.bears.forEach(b => { if (b.raid) b.alive = false; });
+    g.endNight(true); out.thanks = h.cash > 0; const m = g.S.money, c = h.cash; g.save(); out.saved = JSON.parse(localStorage.getItem(g.key || Object.keys(localStorage).find(k => /-v1$/.test(k)))).homes;
+    g.cyc.phase = 'day'; pp.copy(h.cashPos); run(2); out.got = h.cash === 0 && g.S.money - m >= c; out.c = c;
+    return out;
+  });
+  const { c, saved, sale, ...rest } = r;
+  assert.deepEqual(rest, { a: 'ok', b: 'ok', full: 2, tile: true, houses: 1, paid: true, size: 0, next: false, free: true, inside: [true, true], thanks: true, got: true });
+  assert.ok(Math.abs(sale - 1.03) < 1e-6); assert.deepEqual(saved, { n: 2, cash: [c] }); noErrors(p);
+});
+test('住民の保存：人数・家・お礼・払いかけの木が、開き直しても残る', async (env) => {
+  const d = JSON.parse(fixture('snow-44')); d.homes = { n: 7, cash: [40, 0, 5000] }; d.paid = { home: 15 };
+  const p = await play(env, { save: JSON.stringify(d) });
+  const f = () => { const g = __game; g.save(); const s = JSON.parse(localStorage.getItem('shirokuma-v1')); return { homes: s.homes, paid: s.paid, people: g.homes.people.length, tile: g.tiles.has('home'), stove: g.stoveState.max }; };
+  assert.deepEqual(await p.evaluate(f), { homes: { n: 7, cash: [40, 0, 5000] }, paid: { home: 15 }, people: 7, tile: true, stove: 130 }); noErrors(p);
+});
+test('救出の場所：木や岩、ぬし、客の列と重ならない', async (env) => {
+  const p = await play(env, { save: fixture('snow-20') });
+  const bad = await p.evaluate(() => {
+    const g = __game, H = g.homes, bad = [], solid = []; g.scene.children.forEach(o => { if (o.isPart && o.visible && !o.pool.kind.includes('r') && o.geo.boundingBox !== undefined && !o.matrixAutoUpdate) solid.push(o.position); });
+    if (solid.length < 50) return ['飾りが見つからない'];
+    for (let k = 0; k < 60; k++) { if (!g.spawnLost()) continue; const q = H.lost.g.position; if (q.z > g.zone.maxZ) bad.push('南'); if (solid.some(s => Math.hypot(s.x - q.x, s.z - q.z) < 2.5)) bad.push('飾り'); if (q.x > g.zone.minX && q.x < g.zone.maxX && q.z > g.zone.minZ && q.z < g.zone.maxZ) bad.push('敷地の中'); const L = H.lost; g.scene.remove(L.g, L.cage, L.sign); L.herd.lair = false; H.lost = null; for (const b of g.bears) if (b.herd === L.herd) b.alive = false; g.step(1 / 30); H.lost = null; }
+    return bad;
+  });
+  assert.deepEqual(bad, []); noErrors(p);
 });
 
 const env = await open(), t0 = Date.now(), queue = [...tests]; let failed = 0;
