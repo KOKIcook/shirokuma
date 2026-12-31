@@ -1,0 +1,1042 @@
+{
+ "snow-05": {
+  "save": {
+   "village": 1,
+   "skills": {},
+   "stats": {
+    "kill": 45,
+    "wolf": 5,
+    "boss": 1,
+    "sold": 275,
+    "wood": 15,
+    "gold": 5
+   },
+   "quest": {
+    "i": 0,
+    "base": 0,
+    "mul": 1
+   },
+   "cyc": {
+    "night": 0,
+    "card": false,
+    "offer": null
+   },
+   "v": 3,
+   "tc": 32,
+   "done": [
+    0,
+    1,
+    2,
+    3,
+    4
+   ],
+   "paid": {},
+   "S": {
+    "meat": 12,
+    "wood": 0,
+    "money": 685,
+    "cooked": 0,
+    "gold": 0
+   },
+   "hopper": 0,
+   "grill": null,
+   "mine": null,
+   "shops": {
+    "meat": {
+     "stock": 17,
+     "cash": 1605
+    }
+   },
+   "px": 3,
+   "pz": 9
+  },
+  "workers": "",
+  "cap": 20,
+  "maxHp": 40,
+  "zone": {
+   "minX": -6,
+   "maxX": 6,
+   "minZ": -6,
+   "maxZ": 6
+  },
+  "trees": 0,
+  "priceLv": 0,
+  "craft": {
+   "hunter": 0,
+   "lumberjack": 0,
+   "miner": 0,
+   "carrier": 0
+  }
+ },
+ "jungle-24": {
+  "save": {
+   "village": 1,
+   "skills": {},
+   "stats": {
+    "kill": 216,
+    "wolf": 24,
+    "boss": 1,
+    "sold": 1320,
+    "wood": 72,
+    "gold": 24
+   },
+   "quest": {
+    "i": 0,
+    "base": 0,
+    "mul": 1
+   },
+   "cyc": {
+    "night": 3,
+    "card": false,
+    "offer": null
+   },
+   "v": 3,
+   "tc": 32,
+   "done": [
+    0,
+    1,
+    2,
+    3,
+    4,
+    5,
+    6,
+    7,
+    8,
+    9,
+    10,
+    11,
+    12,
+    13,
+    14,
+    15,
+    16,
+    17,
+    18,
+    19,
+    20,
+    21,
+    22,
+    23
+   ],
+   "paid": {},
+   "S": {
+    "meat": 12,
+    "wood": 25,
+    "money": 3288,
+    "cooked": 6,
+    "gold": 4
+   },
+   "hopper": 23,
+   "grill": {
+    "raw": 9,
+    "cooked": 11
+   },
+   "mine": {
+    "cash": 4321,
+    "cart": 7
+   },
+   "shops": {
+    "meat": {
+     "stock": 0,
+     "cash": 0
+    },
+    "wood": {
+     "stock": 17,
+     "cash": 7704
+    },
+    "cooked": {
+     "stock": 17,
+     "cash": 7704
+    }
+   },
+   "px": 3,
+   "pz": 9
+  },
+  "workers": "carrier,carrier,cashier,hunter,lumberjack,miner,server",
+  "cap": 200,
+  "maxHp": 40,
+  "zone": {
+   "minX": -10,
+   "maxX": 22,
+   "minZ": -18,
+   "maxZ": 6
+  },
+  "trees": 11,
+  "priceLv": 0,
+  "craft": {
+   "hunter": 0,
+   "lumberjack": 0,
+   "miner": 0,
+   "carrier": 0
+  }
+ },
+ "snow-12": {
+  "save": {
+   "village": 1,
+   "skills": {
+    "atk": 1
+   },
+   "stats": {
+    "kill": 108,
+    "wolf": 12,
+    "boss": 1,
+    "sold": 660,
+    "wood": 36,
+    "gold": 12
+   },
+   "quest": {
+    "i": 0,
+    "base": 0,
+    "mul": 1
+   },
+   "cyc": {
+    "night": 1,
+    "card": false,
+    "offer": null
+   },
+   "v": 3,
+   "tc": 32,
+   "done": [
+    0,
+    1,
+    2,
+    3,
+    4,
+    5,
+    6,
+    7,
+    8,
+    9,
+    10,
+    11
+   ],
+   "paid": {
+    "12": 4
+   },
+   "S": {
+    "meat": 12,
+    "wood": 25,
+    "money": 1644,
+    "cooked": 0,
+    "gold": 0
+   },
+   "hopper": 0,
+   "grill": null,
+   "mine": null,
+   "shops": {
+    "meat": {
+     "stock": 17,
+     "cash": 3852
+    }
+   },
+   "px": 3,
+   "pz": 9
+  },
+  "workers": "carrier,cashier,hunter,lumberjack",
+  "cap": 40,
+  "maxHp": 40,
+  "zone": {
+   "minX": -6,
+   "maxX": 18,
+   "minZ": -6,
+   "maxZ": 6
+  },
+  "trees": 11,
+  "priceLv": 0,
+  "craft": {
+   "hunter": 0,
+   "lumberjack": 0,
+   "miner": 0,
+   "carrier": 0
+  }
+ },
+ "legacy-tc38": {
+  "save": {
+   "village": 2,
+   "skills": {
+    "atk": 3,
+    "sale": 2,
+    "crew": 4,
+    "tower": 1
+   },
+   "stats": {
+    "kill": 396,
+    "wolf": 44,
+    "boss": 1,
+    "sold": 2420,
+    "wood": 132,
+    "gold": 44
+   },
+   "quest": {
+    "i": 0,
+    "base": 0,
+    "mul": 1
+   },
+   "cyc": {
+    "night": 12,
+    "card": false,
+    "offer": null
+   },
+   "v": 3,
+   "tc": 32,
+   "done": [
+    0,
+    1,
+    2,
+    3,
+    4,
+    5,
+    6,
+    7,
+    8,
+    9,
+    10,
+    11,
+    12,
+    13,
+    14,
+    15,
+    16,
+    17,
+    18,
+    19,
+    20,
+    21,
+    22,
+    23,
+    24,
+    25,
+    26,
+    27,
+    32,
+    33
+   ],
+   "paid": {
+    "34": 33
+   },
+   "S": {
+    "meat": 12,
+    "wood": 25,
+    "money": 15428,
+    "cooked": 6,
+    "gold": 4
+   },
+   "hopper": 23,
+   "grill": {
+    "raw": 9,
+    "cooked": 11
+   },
+   "mine": {
+    "cash": 4321,
+    "cart": 7
+   },
+   "shops": {
+    "meat": {
+     "stock": 0,
+     "cash": 0
+    },
+    "wood": {
+     "stock": 17,
+     "cash": 14124
+    },
+    "cooked": {
+     "stock": 17,
+     "cash": 14124
+    }
+   },
+   "px": 3,
+   "pz": 9
+  },
+  "workers": "carrier,carrier,carrier,carrier,cashier,hunter,hunter,lumberjack,miner,server",
+  "cap": 200,
+  "maxHp": 40,
+  "zone": {
+   "minX": -10,
+   "maxX": 22,
+   "minZ": -18,
+   "maxZ": 6
+  },
+  "trees": 11,
+  "priceLv": 1,
+  "craft": {
+   "hunter": 0,
+   "lumberjack": 0,
+   "miner": 0,
+   "carrier": 0
+  }
+ },
+ "legacy-tc29": {
+  "save": {
+   "village": 2,
+   "skills": {
+    "atk": 3,
+    "sale": 2,
+    "crew": 4,
+    "tower": 1
+   },
+   "stats": {
+    "kill": 396,
+    "wolf": 44,
+    "boss": 1,
+    "sold": 2420,
+    "wood": 132,
+    "gold": 44
+   },
+   "quest": {
+    "i": 0,
+    "base": 0,
+    "mul": 1
+   },
+   "cyc": {
+    "night": 12,
+    "card": false,
+    "offer": null
+   },
+   "v": 3,
+   "tc": 32,
+   "done": [
+    0,
+    1,
+    2,
+    3,
+    4,
+    5,
+    6,
+    7,
+    8,
+    9,
+    10,
+    11,
+    12,
+    13,
+    14,
+    15,
+    16,
+    17,
+    18,
+    19,
+    20,
+    21,
+    22,
+    23,
+    24,
+    25,
+    26,
+    27,
+    32,
+    33
+   ],
+   "paid": {
+    "34": 20
+   },
+   "S": {
+    "meat": 12,
+    "wood": 25,
+    "money": 6628,
+    "cooked": 6,
+    "gold": 4
+   },
+   "hopper": 23,
+   "grill": {
+    "raw": 9,
+    "cooked": 11
+   },
+   "mine": {
+    "cash": 4321,
+    "cart": 7
+   },
+   "shops": {
+    "meat": {
+     "stock": 0,
+     "cash": 0
+    },
+    "wood": {
+     "stock": 17,
+     "cash": 14124
+    },
+    "cooked": {
+     "stock": 17,
+     "cash": 14124
+    }
+   },
+   "px": 3,
+   "pz": 9
+  },
+  "workers": "carrier,carrier,carrier,carrier,cashier,hunter,hunter,lumberjack,miner,server",
+  "cap": 200,
+  "maxHp": 40,
+  "zone": {
+   "minX": -10,
+   "maxX": 22,
+   "minZ": -18,
+   "maxZ": 6
+  },
+  "trees": 11,
+  "priceLv": 1,
+  "craft": {
+   "hunter": 0,
+   "lumberjack": 0,
+   "miner": 0,
+   "carrier": 0
+  }
+ },
+ "legacy-v1": {
+  "save": {
+   "village": 1,
+   "skills": {},
+   "stats": {
+    "kill": 0,
+    "wolf": 0,
+    "boss": 0,
+    "sold": 0,
+    "wood": 0,
+    "gold": 0
+   },
+   "quest": {
+    "i": 0,
+    "base": 0,
+    "mul": 1.15
+   },
+   "cyc": {
+    "night": 0,
+    "card": false,
+    "offer": null
+   },
+   "v": 3,
+   "tc": 32,
+   "done": [
+    0,
+    1,
+    2,
+    3,
+    4,
+    5,
+    6,
+    7,
+    8,
+    9,
+    10,
+    11,
+    12,
+    13,
+    14,
+    32,
+    33
+   ],
+   "paid": {
+    "34": 5
+   },
+   "S": {
+    "meat": 3,
+    "wood": 4,
+    "money": 50,
+    "cooked": 0,
+    "gold": 0
+   },
+   "hopper": 0,
+   "grill": null,
+   "mine": null,
+   "shops": {
+    "meat": {
+     "stock": 2,
+     "cash": 9
+    },
+    "wood": {
+     "stock": 1,
+     "cash": 3
+    }
+   },
+   "px": 1,
+   "pz": 4
+  },
+  "workers": "carrier,carrier,cashier,hunter,hunter,lumberjack",
+  "cap": 200,
+  "maxHp": 40,
+  "zone": {
+   "minX": -10,
+   "maxX": 22,
+   "minZ": -10,
+   "maxZ": 6
+  },
+  "trees": 11,
+  "priceLv": 1,
+  "craft": {
+   "hunter": 0,
+   "lumberjack": 0,
+   "miner": 0,
+   "carrier": 0
+  }
+ },
+ "snow-20": {
+  "save": {
+   "village": 1,
+   "skills": {
+    "atk": 2,
+    "sale": 1
+   },
+   "stats": {
+    "kill": 180,
+    "wolf": 20,
+    "boss": 1,
+    "sold": 1100,
+    "wood": 60,
+    "gold": 20
+   },
+   "quest": {
+    "i": 0,
+    "base": 0,
+    "mul": 1
+   },
+   "cyc": {
+    "night": 4,
+    "card": false,
+    "offer": null
+   },
+   "v": 3,
+   "tc": 32,
+   "done": [
+    0,
+    1,
+    2,
+    3,
+    4,
+    5,
+    6,
+    7,
+    8,
+    9,
+    10,
+    11,
+    12,
+    13,
+    14,
+    15,
+    16,
+    17,
+    18,
+    19
+   ],
+   "paid": {},
+   "S": {
+    "meat": 12,
+    "wood": 25,
+    "money": 2740,
+    "cooked": 6,
+    "gold": 4
+   },
+   "hopper": 0,
+   "grill": {
+    "raw": 9,
+    "cooked": 11
+   },
+   "mine": {
+    "cash": 4321,
+    "cart": 7
+   },
+   "shops": {
+    "meat": {
+     "stock": 0,
+     "cash": 0
+    },
+    "wood": {
+     "stock": 17,
+     "cash": 6420
+    },
+    "cooked": {
+     "stock": 17,
+     "cash": 6420
+    }
+   },
+   "px": 3,
+   "pz": 9
+  },
+  "workers": "carrier,carrier,cashier,hunter,lumberjack,miner,server",
+  "cap": 200,
+  "maxHp": 40,
+  "zone": {
+   "minX": -10,
+   "maxX": 22,
+   "minZ": -18,
+   "maxZ": 6
+  },
+  "trees": 11,
+  "priceLv": 0,
+  "craft": {
+   "hunter": 0,
+   "lumberjack": 0,
+   "miner": 0,
+   "carrier": 0
+  }
+ },
+ "snow-44": {
+  "save": {
+   "village": 2,
+   "skills": {
+    "atk": 3,
+    "sale": 2,
+    "crew": 4,
+    "tower": 1
+   },
+   "stats": {
+    "kill": 396,
+    "wolf": 44,
+    "boss": 1,
+    "sold": 2420,
+    "wood": 132,
+    "gold": 44
+   },
+   "quest": {
+    "i": 0,
+    "base": 0,
+    "mul": 1
+   },
+   "cyc": {
+    "night": 12,
+    "card": false,
+    "offer": null
+   },
+   "v": 3,
+   "tc": 32,
+   "done": [
+    0,
+    1,
+    2,
+    3,
+    4,
+    5,
+    6,
+    7,
+    8,
+    9,
+    10,
+    11,
+    12,
+    13,
+    14,
+    15,
+    16,
+    17,
+    18,
+    19,
+    20,
+    21,
+    22,
+    23,
+    24,
+    25,
+    26,
+    27,
+    28,
+    29,
+    30,
+    31,
+    32,
+    33,
+    34,
+    35,
+    36,
+    37,
+    38,
+    39,
+    40,
+    41,
+    42,
+    43
+   ],
+   "paid": {},
+   "S": {
+    "meat": 12,
+    "wood": 25,
+    "money": 6028,
+    "cooked": 6,
+    "gold": 4
+   },
+   "hopper": 23,
+   "grill": {
+    "raw": 9,
+    "cooked": 11
+   },
+   "mine": {
+    "cash": 4321,
+    "cart": 7
+   },
+   "shops": {
+    "meat": {
+     "stock": 0,
+     "cash": 0
+    },
+    "wood": {
+     "stock": 17,
+     "cash": 14124
+    },
+    "cooked": {
+     "stock": 17,
+     "cash": 14124
+    }
+   },
+   "px": 3,
+   "pz": 9
+  },
+  "workers": "carrier,carrier,carrier,carrier,carrier,carrier,cashier,hunter,hunter,hunter,lumberjack,lumberjack,lumberjack,lumberjack,lumberjack,miner,miner,miner,server",
+  "cap": 320,
+  "maxHp": 40,
+  "zone": {
+   "minX": -10,
+   "maxX": 30,
+   "minZ": -18,
+   "maxZ": 6
+  },
+  "trees": 29,
+  "priceLv": 4,
+  "craft": {
+   "hunter": 0,
+   "lumberjack": 0,
+   "miner": 0,
+   "carrier": 0
+  }
+ },
+ "legacy-tc21": {
+  "save": {
+   "village": 1,
+   "skills": {
+    "atk": 2,
+    "sale": 1
+   },
+   "stats": {
+    "kill": 180,
+    "wolf": 20,
+    "boss": 1,
+    "sold": 1100,
+    "wood": 60,
+    "gold": 20
+   },
+   "quest": {
+    "i": 0,
+    "base": 0,
+    "mul": 1
+   },
+   "cyc": {
+    "night": 4,
+    "card": false,
+    "offer": null
+   },
+   "v": 3,
+   "tc": 32,
+   "done": [
+    0,
+    1,
+    2,
+    3,
+    4,
+    5,
+    6,
+    7,
+    8,
+    9,
+    10,
+    11,
+    12,
+    13,
+    14,
+    15,
+    16,
+    17,
+    18,
+    19,
+    20,
+    32
+   ],
+   "paid": {},
+   "S": {
+    "meat": 12,
+    "wood": 25,
+    "money": 2740,
+    "cooked": 6,
+    "gold": 4
+   },
+   "hopper": 0,
+   "grill": {
+    "raw": 9,
+    "cooked": 11
+   },
+   "mine": {
+    "cash": 4321,
+    "cart": 7
+   },
+   "shops": {
+    "meat": {
+     "stock": 0,
+     "cash": 0
+    },
+    "wood": {
+     "stock": 17,
+     "cash": 6420
+    },
+    "cooked": {
+     "stock": 17,
+     "cash": 6420
+    }
+   },
+   "px": 3,
+   "pz": 9
+  },
+  "workers": "carrier,carrier,cashier,hunter,lumberjack,miner,server",
+  "cap": 200,
+  "maxHp": 40,
+  "zone": {
+   "minX": -10,
+   "maxX": 22,
+   "minZ": -18,
+   "maxZ": 6
+  },
+  "trees": 11,
+  "priceLv": 1,
+  "craft": {
+   "hunter": 0,
+   "lumberjack": 0,
+   "miner": 0,
+   "carrier": 0
+  }
+ },
+ "jungle-60": {
+  "save": {
+   "village": 1,
+   "skills": {
+    "hp": 5,
+    "stove": 2
+   },
+   "stats": {
+    "kill": 540,
+    "wolf": 60,
+    "boss": 1,
+    "sold": 3300,
+    "wood": 180,
+    "gold": 60
+   },
+   "quest": {
+    "i": 0,
+    "base": 0,
+    "mul": 1
+   },
+   "cyc": {
+    "night": 20,
+    "card": false,
+    "offer": null
+   },
+   "v": 3,
+   "tc": 32,
+   "done": [
+    0,
+    1,
+    2,
+    3,
+    4,
+    5,
+    6,
+    7,
+    8,
+    9,
+    10,
+    11,
+    12,
+    13,
+    14,
+    15,
+    16,
+    17,
+    18,
+    19,
+    20,
+    21,
+    22,
+    23,
+    24,
+    25,
+    26,
+    27,
+    28,
+    29,
+    30,
+    31,
+    32,
+    33,
+    34,
+    35,
+    36,
+    37,
+    38,
+    39,
+    40,
+    41,
+    42,
+    43,
+    44,
+    45,
+    46,
+    47,
+    48,
+    49,
+    50,
+    51,
+    52,
+    53,
+    54,
+    55,
+    56,
+    57,
+    58,
+    59
+   ],
+   "paid": {},
+   "S": {
+    "meat": 12,
+    "wood": 25,
+    "money": 8220,
+    "cooked": 6,
+    "gold": 4
+   },
+   "hopper": 23,
+   "grill": {
+    "raw": 9,
+    "cooked": 11
+   },
+   "mine": {
+    "cash": 4321,
+    "cart": 7
+   },
+   "shops": {
+    "meat": {
+     "stock": 0,
+     "cash": 0
+    },
+    "wood": {
+     "stock": 17,
+     "cash": 19260
+    },
+    "cooked": {
+     "stock": 17,
+     "cash": 19260
+    }
+   },
+   "px": 3,
+   "pz": 9
+  },
+  "workers": "carrier,carrier,carrier,carrier,carrier,carrier,carrier,carrier,cashier,hunter,hunter,hunter,hunter,hunter,hunter,lumberjack,lumberjack,lumberjack,lumberjack,lumberjack,lumberjack,lumberjack,lumberjack,miner,miner,miner,miner,miner,server",
+  "cap": 440,
+  "maxHp": 115,
+  "zone": {
+   "minX": -10,
+   "maxX": 30,
+   "minZ": -18,
+   "maxZ": 6
+  },
+  "trees": 29,
+  "priceLv": 10,
+  "craft": {
+   "hunter": 0,
+   "lumberjack": 0,
+   "miner": 0,
+   "carrier": 0
+  }
+ }
+}
